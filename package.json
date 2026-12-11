@@ -12,6 +12,7 @@
     "dev:demo": "pnpm --filter @opsagent/demo-app dev",
     "dev:core": "pnpm --filter @opsagent/agent-core dev",
     "mcp": "pnpm --filter @opsagent/agent-core mcp",
+    "evaluate": "pnpm --filter @opsagent/agent-core evaluate",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "infra:up": "docker compose up -d",

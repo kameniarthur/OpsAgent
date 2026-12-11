@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "L'application « observée », volontairement cassable — livrable explicite de P2.",
+  "main": "index.mjs",
+  "types": "index.d.ts",
   "scripts": {
     "dev": "node index.mjs",
     "start": "node index.mjs",
