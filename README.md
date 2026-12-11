@@ -30,6 +30,27 @@ pnpm dev                    # demo-app (:3002) + agent-core (:3001) + dashboard 
 
 > **Persistance** : `DATABASE_URL` présent → Postgres (migrations au démarrage, approbations durables, audit persistant — le run survit à un redémarrage du process, testcontainers le prouve en CI). Absent → mémoire, assumé et tracé dans le log.
 
+## Le module Code (P4) — issue → PR testée
+
+```bash
+node scripts/prepare-code-repo.mjs          # le dépôt observé : un timeout figé à 2000 ms
+# démarre agent-core avec CODE_REPO_PATH=fixtures/code-repo (voir .env.example)
+```
+
+```powershell
+# 1. L'issue devient un run : plan publié, patch dans un worktree JETABLE, tests en sandbox Docker
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/runs/code -ContentType "application/json" `
+  -Body '{"issue":{"number":218,"title":"Timeout trop court","description":"Porter le défaut à 5000 ms, rendre configurable."}}'
+#    → plan explicite · sandbox : exit 0 · create_pull_request EN ATTENTE · aucune PR ouverte seule
+
+# 2. L'humain décide
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/approvals/ACT-0001/approve `
+  -ContentType "application/json" -Body '{"approvedBy":"arthur"}'
+#    → PR brouillon enregistrée (plan + diff + résultats de tests) — le merge reste humain (COD-12)
+```
+
+> Sandbox : conteneur jetable, **réseau coupé**, CPU/mémoire/pids bornés, timeout armé. Sandbox rouge → **aucune PR, jamais** (COD-10). Les vraies PR GitHub arrivent avec `GITHUB_TOKEN` (le port `PullRequestPort` est prêt) ; le planner réel (LLM) se branche comme l'incident sur `MODEL_PROVIDER`.
+
 Ouvre **http://localhost:3000** — le dashboard :
 
 - **Runs** : KPI en tête, table dense, chaque run cliquable pour relire le déroulé
@@ -88,7 +109,9 @@ OpsAgent/
 | **P3 — Évaluations** | 10 scénarios gold rejouables (`pnpm evaluate`), notés selon l'annexe C (cause 40, preuves 20, action 20, attente 20, seuil 80), invariants pass/fail séparés, branchées en CI | ✅ 10/10 en local |
 | **P3.5 — Persistance** | Drizzle + Postgres + compose : runs **rejouables** (diagnostic, trace, audit, approbations survivent au redémarrage), migrations committées, tests Testcontainers | ✅ |
 | **P3.6 — Dashboard** | Next.js 15 + Tailwind 4 : runs, détail complet (résumé + trace + audit), **centre d'approbation avec preuves à côté du bouton**, catalogue d'outils | ✅ |
-| P4 — Code Agent | sandbox Docker, worktrees, PR brouillon | |
+| **P4 — Code Agent (MVP)** | Cycle COD complet : issue → plan validé (garde-fou) → worktree jetable → patch → **sandbox Docker réel** (réseau coupé, bornes, timeout) → PR brouillon **en attente d'approbation** ; rouge = aucune PR. Permission `validate` (annexe B) pour `run_tests` | ✅ |
+| P4.1 — Vrai GitHub | Adaptateur Octokit sur `PullRequestPort` (GITHUB_TOKEN) + webhook issues `agent:code` + planner LLM réel | en attente de ton token |
+| P5 — Durcissement | Redaction (fait), permissions RBAC, retries, limites, tests de charge | |
 
 Jalons : J1 (gel des contrats d'outils) approché dès que les 5 outils de lecture existent.
 
