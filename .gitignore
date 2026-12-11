@@ -11,3 +11,6 @@ coverage/
 *.log
 .DS_Store
 /apps/admin/.next/
+
+# fixture generee par scripts/prepare-code-repo.mjs (depot git imbrique)
+/fixtures/code-repo/
