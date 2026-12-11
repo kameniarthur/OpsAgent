@@ -16,7 +16,8 @@ CREATE TABLE agent_runs (
   cost_tokens   INTEGER NOT NULL DEFAULT 0,
   budget_tokens INTEGER NOT NULL DEFAULT 0,
   started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  ended_at      TIMESTAMPTZ
+  ended_at      TIMESTAMPTZ,
+  result        TEXT                           -- diagnostic JSON stocké : le run est REJOUABLE (correction v1.1 n°3)
 );
 
 -- Chaque appel d'outil, lectures comprises. 100 % tracés (NF04).
@@ -46,7 +47,9 @@ CREATE TABLE agent_actions (
   requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   approved_by  TEXT,                          -- RBAC : seul un rôle autorisé peut approuver
   approved_at  TIMESTAMPTZ,
-  expires_at   TIMESTAMPTZ                   -- correction v1.1 n°8
+  expires_at   TIMESTAMPTZ,                   -- correction v1.1 n°8
+  result       TEXT,                           -- résultat de l'exécution, JSON
+  executed_at  TIMESTAMPTZ
 );
 
 -- Runbooks et connaissances, versionnés, recherchés par similarité (pgvector).

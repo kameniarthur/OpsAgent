@@ -2,15 +2,17 @@
  * ApprovalService — le niveau 3 de la frontière : « aucun outil d'écriture
  * ne s'exécute sans approbation humaine explicite, horodatée, audité ».
  *
+ * P3.5 : la logique (transitions, expiration, audit) reste ICI, unique —
+ * le stockage passe par le port ApprovalStore (mémoire ou Postgres).
+ * Une seule implémentation des règles, deux backends.
+ *
  * Transitions (immuables, une seule fois chacune) :
  *   pending ──approve──▶ approved ──markExecuted──▶ executed
  *      │                                        ▲
  *      ├── reject ──▶ rejected          (exécution refusée)
  *      └── expiration paresseuse ──▶ expired
  *
- * L'expiration est constatée à la LECTURE (get/list/approve), pas par un timer :
- * un run ne reste jamais bloqué, et le process ne porte rien de volatile.
- * L'implémentation Postgres (P3) suivra ce même contrat avec la table agent_actions.
+ * L'expiration est constatée à la LECTURE (get/list/approve), pas par un timer.
  */
 
 export interface AuditEvent {
@@ -22,19 +24,19 @@ export interface AuditEvent {
 }
 
 export interface AuditLog {
-  append(event: Omit<AuditEvent, 'at'>): void;
-  list(runId?: string): AuditEvent[];
+  append(event: Omit<AuditEvent, 'at'>): Promise<void>;
+  list(runId?: string): Promise<AuditEvent[]>;
 }
 
-/** Journal mémoire — la table audit_events (docs/db/schema.sql) prendra ce contrat en P3. */
+/** Journal mémoire — la table audit_events prend ce contrat en P3.5. */
 export class InMemoryAuditLog implements AuditLog {
   private readonly events: AuditEvent[] = [];
 
-  append(event: Omit<AuditEvent, 'at'>): void {
+  async append(event: Omit<AuditEvent, 'at'>): Promise<void> {
     this.events.push({ ...event, at: new Date().toISOString() });
   }
 
-  list(runId?: string): AuditEvent[] {
+  async list(runId?: string): Promise<AuditEvent[]> {
     return this.events.filter((e) => (runId ? e.runId === runId : true));
   }
 }
@@ -64,6 +66,38 @@ export interface ApprovalRecord {
   executedAt?: string;
 }
 
+/** Le port de stockage — mémoire ou Postgres, au service choisit. */
+export interface ApprovalStore {
+  nextId(): Promise<string>;
+  save(record: ApprovalRecord): Promise<void>;
+  find(id: string): Promise<ApprovalRecord | undefined>;
+  list(): Promise<ApprovalRecord[]>;
+}
+
+/** Backend mémoire du port. */
+export class InMemoryApprovalStore implements ApprovalStore {
+  private readonly records = new Map<string, ApprovalRecord>();
+  private counter = 0;
+
+  async nextId(): Promise<string> {
+    this.counter += 1;
+    return `ACT-${String(this.counter).padStart(4, '0')}`;
+  }
+
+  async save(record: ApprovalRecord): Promise<void> {
+    this.records.set(record.id, { ...record });
+  }
+
+  async find(id: string): Promise<ApprovalRecord | undefined> {
+    const record = this.records.get(id);
+    return record ? { ...record } : undefined;
+  }
+
+  async list(): Promise<ApprovalRecord[]> {
+    return [...this.records.values()].map((r) => ({ ...r }));
+  }
+}
+
 export type DecideReason = 'unknown' | 'already_decided' | 'expired' | 'not_approved';
 
 export interface DecideResult {
@@ -81,14 +115,12 @@ export interface ApprovalRequestInit {
 }
 
 export class ApprovalService {
-  private readonly records = new Map<string, ApprovalRecord>();
-  private counter = 0;
+  constructor(
+    private readonly deps: { store: ApprovalStore; audit: AuditLog; defaultTtlMs?: number },
+  ) {}
 
-  constructor(private readonly deps: { audit: AuditLog; defaultTtlMs?: number }) {}
-
-  request(init: ApprovalRequestInit): ApprovalRecord {
-    this.counter += 1;
-    const id = `ACT-${String(this.counter).padStart(4, '0')}`;
+  async request(init: ApprovalRequestInit): Promise<ApprovalRecord> {
+    const id = await this.deps.store.nextId();
     const ttl = init.expiresInMs ?? this.deps.defaultTtlMs ?? 10 * 60_000;
 
     const record: ApprovalRecord = {
@@ -101,8 +133,8 @@ export class ApprovalService {
       requestedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + ttl).toISOString(),
     };
-    this.records.set(id, record);
-    this.deps.audit.append({
+    await this.deps.store.save(record);
+    await this.deps.audit.append({
       runId: init.runId,
       actor: 'agent',
       event: 'approval.requested',
@@ -111,17 +143,18 @@ export class ApprovalService {
     return { ...record };
   }
 
-  get(id: string): ApprovalRecord | undefined {
-    const record = this.records.get(id);
+  async get(id: string): Promise<ApprovalRecord | undefined> {
+    const record = await this.deps.store.find(id);
     if (!record) return undefined;
-    this.expireIfDue(record);
+    if (await this.expireIfDue(record)) await this.deps.store.save(record);
     return { ...record };
   }
 
-  approve(id: string, approvedBy: string): DecideResult {
-    const record = this.records.get(id);
+  async approve(id: string, approvedBy: string): Promise<DecideResult> {
+    const record = await this.deps.store.find(id);
     if (!record) return { ok: false, reason: 'unknown' };
-    if (this.expireIfDue(record)) {
+    if (await this.expireIfDue(record)) {
+      await this.deps.store.save(record);
       return { ok: false, reason: 'expired', record: { ...record } };
     }
     if (record.status !== 'pending') {
@@ -130,7 +163,8 @@ export class ApprovalService {
     record.status = 'approved';
     record.approvedBy = approvedBy;
     record.approvedAt = new Date().toISOString();
-    this.deps.audit.append({
+    await this.deps.store.save(record);
+    await this.deps.audit.append({
       runId: record.runId,
       actor: approvedBy,
       event: 'approval.approved',
@@ -139,10 +173,11 @@ export class ApprovalService {
     return { ok: true, record: { ...record } };
   }
 
-  reject(id: string, decidedBy: string): DecideResult {
-    const record = this.records.get(id);
+  async reject(id: string, decidedBy: string): Promise<DecideResult> {
+    const record = await this.deps.store.find(id);
     if (!record) return { ok: false, reason: 'unknown' };
-    if (this.expireIfDue(record)) {
+    if (await this.expireIfDue(record)) {
+      await this.deps.store.save(record);
       return { ok: false, reason: 'expired', record: { ...record } };
     }
     if (record.status !== 'pending') {
@@ -151,7 +186,8 @@ export class ApprovalService {
     record.status = 'rejected';
     record.approvedBy = decidedBy;
     record.approvedAt = new Date().toISOString();
-    this.deps.audit.append({
+    await this.deps.store.save(record);
+    await this.deps.audit.append({
       runId: record.runId,
       actor: decidedBy,
       event: 'approval.rejected',
@@ -161,8 +197,8 @@ export class ApprovalService {
   }
 
   /** La seule porte vers l'exécution : statut approved requis. */
-  markExecuted(id: string, result: ExecutionResult): DecideResult {
-    const record = this.records.get(id);
+  async markExecuted(id: string, result: ExecutionResult): Promise<DecideResult> {
+    const record = await this.deps.store.find(id);
     if (!record) return { ok: false, reason: 'unknown' };
     if (record.status === 'executed') {
       return { ok: false, reason: 'already_decided', record: { ...record } };
@@ -174,7 +210,8 @@ export class ApprovalService {
     record.status = 'executed';
     record.result = result;
     record.executedAt = new Date().toISOString();
-    this.deps.audit.append({
+    await this.deps.store.save(record);
+    await this.deps.audit.append({
       runId: record.runId,
       actor: record.approvedBy ?? 'unknown',
       event: 'action.executed',
@@ -183,21 +220,24 @@ export class ApprovalService {
     return { ok: true, record: { ...record } };
   }
 
-  list(filter?: { status?: ApprovalStatus }): ApprovalRecord[] {
-    for (const record of this.records.values()) this.expireIfDue(record);
-    const all = [...this.records.values()].map((r) => ({ ...r }));
+  async list(filter?: { status?: ApprovalStatus }): Promise<ApprovalRecord[]> {
+    const all = await this.deps.store.list();
+    for (const record of all) {
+      if (await this.expireIfDue(record)) await this.deps.store.save(record);
+    }
     return filter?.status ? all.filter((r) => r.status === filter.status) : all;
   }
 
-  pendingForRun(runId: string): ApprovalRecord[] {
-    return this.list().filter((r) => r.runId === runId && r.status === 'pending');
+  async pendingForRun(runId: string): Promise<ApprovalRecord[]> {
+    const all = await this.list();
+    return all.filter((r) => r.runId === runId && r.status === 'pending');
   }
 
   /** Expiration paresseuse : constatée à la lecture, jamais programmée. */
-  private expireIfDue(record: ApprovalRecord): boolean {
+  private async expireIfDue(record: ApprovalRecord): Promise<boolean> {
     if (record.status === 'pending' && Date.now() >= new Date(record.expiresAt).getTime()) {
       record.status = 'expired';
-      this.deps.audit.append({
+      await this.deps.audit.append({
         runId: record.runId,
         actor: 'system',
         event: 'approval.expired',

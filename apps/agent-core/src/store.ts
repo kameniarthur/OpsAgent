@@ -11,26 +11,27 @@ export interface RunRecord {
   result?: unknown;
 }
 
+/**
+ * Le port de persistance des runs — asynchrone dès P3.5 : deux backends,
+ * mémoire (démo/dev sans Docker) et Postgres (runs réellement rejouables),
+ * le même contrat.
+ */
 export interface RunStore {
-  createRun(init: { type: string; trigger: string }): string;
-  endRun(id: string, status: string, result?: unknown): void;
-  getRun(id: string): RunRecord | undefined;
-  listRuns(): RunRecord[];
-  addToolCall(entry: TraceEntry): void;
-  getTrace(runId: string): TraceEntry[];
+  createRun(init: { type: string; trigger: string }): Promise<string>;
+  endRun(id: string, status: string, result?: unknown): Promise<void>;
+  getRun(id: string): Promise<RunRecord | undefined>;
+  listRuns(): Promise<RunRecord[]>;
+  addToolCall(entry: TraceEntry): Promise<void>;
+  getTrace(runId: string): Promise<TraceEntry[]>;
 }
 
-/**
- * Store mémoire — P1. Le contrat RunStore sera implémenté en Postgres/Drizzle en P2 :
- * docker-compose.yml est prêt, docs/db/schema.sql est le contrat de données.
- * L'état ne vit jamais dans le processus au-delà d'un run (règle : runtime sans état métier).
- */
+/** Backend mémoire — démo, tests, développement sans Docker. */
 export class InMemoryRunStore implements RunStore {
   private readonly runs: RunRecord[] = [];
   private readonly calls = new Map<string, TraceEntry[]>();
   private counter = 0;
 
-  createRun(init: { type: string; trigger: string }): string {
+  async createRun(init: { type: string; trigger: string }): Promise<string> {
     this.counter += 1;
     const prefix = init.type === 'incident' ? 'INC' : 'RUN';
     const id = `${prefix}-${String(this.counter).padStart(4, '0')}`;
@@ -39,7 +40,7 @@ export class InMemoryRunStore implements RunStore {
     return id;
   }
 
-  endRun(id: string, status: string, result?: unknown): void {
+  async endRun(id: string, status: string, result?: unknown): Promise<void> {
     const run = this.runs.find((r) => r.id === id);
     if (run) {
       run.status = status;
@@ -48,20 +49,21 @@ export class InMemoryRunStore implements RunStore {
     }
   }
 
-  getRun(id: string): RunRecord | undefined {
-    return this.runs.find((r) => r.id === id);
+  async getRun(id: string): Promise<RunRecord | undefined> {
+    const run = this.runs.find((r) => r.id === id);
+    return run ? { ...run } : undefined;
   }
 
-  listRuns(): RunRecord[] {
+  async listRuns(): Promise<RunRecord[]> {
     return [...this.runs].reverse();
   }
 
-  addToolCall(entry: TraceEntry): void {
+  async addToolCall(entry: TraceEntry): Promise<void> {
     const list = this.calls.get(entry.runId);
     if (list) list.push(entry);
   }
 
-  getTrace(runId: string): TraceEntry[] {
+  async getTrace(runId: string): Promise<TraceEntry[]> {
     return [...(this.calls.get(runId) ?? [])];
   }
 }

@@ -19,11 +19,15 @@
     "@opsagent/demo-app": "workspace:*",
     "@opsagent/tools": "workspace:*",
     "ai": "^5.0.0",
+    "drizzle-orm": "^0.44.0",
     "fastify": "^5.0.0",
+    "postgres": "^3.4.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^10.0.0",
     "@types/node": "^24.0.0",
+    "drizzle-kit": "^0.31.0",
     "tsx": "^4.0.0",
     "typescript": "^5.9.0",
     "vitest": "^3.0.0"

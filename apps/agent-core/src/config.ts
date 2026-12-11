@@ -13,4 +13,7 @@ export const config = {
   triageModel: process.env.TRIAGE_MODEL,
   openaiApiKey: process.env.OPENAI_API_KEY,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+
+  // Persistance P3.5 — absente : store mémoire (mode démo).
+  databaseUrl: process.env.DATABASE_URL,
 } as const;

@@ -19,14 +19,14 @@ export interface AppDeps {
 }
 
 /**
- * L'API P2 — le cycle complet du module Incident :
+ * L'API P2/P3.5 — le cycle complet du module Incident :
  *   POST /runs/incident        signaux → diagnostic structuré → propositions (rien exécuté)
  *   GET  /approvals            la file visible du centre d'approbation
  *   POST /approvals/:id/approve   le « oui » humain → exécution tracée + audit
  *   POST /approvals/:id/reject    le refus → rien ne bouge
  *
  * Le webhook générique reste LE chemin principal (correction v1.1 n°2) ;
- * Slack arrivera en surcouche et appellera ces mêmes routes.
+ * Slack arrive en surcouche et appellera ces mêmes routes.
  */
 export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
   const { registry, store, approvals, audit, diagnostician } = deps;
@@ -62,9 +62,9 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
     }
     const { service } = parsed.data;
 
-    const runId = store.createRun({ type: 'incident', trigger: 'webhook' });
-    const trace = (entry: TraceEntry): void => {
-      store.addToolCall(entry);
+    const runId = await store.createRun({ type: 'incident', trigger: 'webhook' });
+    const trace = async (entry: TraceEntry): Promise<void> => {
+      await store.addToolCall(entry);
     };
     const call = (tool: string, input: unknown) => registry.call(tool, input, { runId, trace });
 
@@ -76,7 +76,9 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
     ]);
 
     // 2. Runbooks pertinents (INC-05), injectés dans le contexte du diagnostic.
-    const runbooksResult = await call('search_runbooks', { symptoms: buildSymptoms(service, { logs, health, queue }) });
+    const runbooksResult = await call('search_runbooks', {
+      symptoms: buildSymptoms(service, { logs, health, queue }),
+    });
     const runbookHits = extractRunbookHits(runbooksResult);
 
     // 3. Diagnostic structuré → propositions validées par le registre.
@@ -95,7 +97,7 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
             invalid.push({ action: verdict.action, reason: verdict.reason });
           } else if (verdict.kind === 'write') {
             approvalRecords.push(
-              approvals.request({ runId, tool: action.tool, input: action.input, rationale: action.rationale }),
+              await approvals.request({ runId, tool: action.tool, input: action.input, rationale: action.rationale }),
             );
           } else {
             suggestions.push(verdict.action);
@@ -109,7 +111,7 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
       note = "modèle non configuré (MODEL_PROVIDER) — signaux collectés, diagnostic absent : dégradation honnête, pas d'invention";
     }
 
-    store.endRun(runId, 'completed', { summary, note, actions: { suggestions, approvals: approvalRecords, invalid } });
+    await store.endRun(runId, 'completed', { summary, note, actions: { suggestions, approvals: approvalRecords, invalid } });
     reply.code(201);
     return {
       runId,
@@ -118,28 +120,29 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
       note,
       actions: { suggestions, approvals: approvalRecords, invalid },
       signals: { logs, health, queue },
-      trace: store.getTrace(runId),
+      trace: await store.getTrace(runId),
     };
   });
 
-  app.get('/runs', async () => ({ runs: store.listRuns() }));
+  app.get('/runs', async () => ({ runs: await store.listRuns() }));
 
   app.get('/runs/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const run = store.getRun(id);
+    const run = await store.getRun(id);
     if (!run) {
       reply.code(404);
       return { ok: false, error: 'run inconnu' };
     }
-    return { run, trace: store.getTrace(run.id), audit: audit.list(run.id) };
+    return { run, trace: await store.getTrace(run.id), audit: await audit.list(run.id) };
   });
 
   const statuses: ApprovalStatus[] = ['pending', 'approved', 'rejected', 'expired', 'executed'];
 
   app.get('/approvals', async (request) => {
     const { status } = (request.query ?? {}) as { status?: string };
-    const filter = status && statuses.includes(status as ApprovalStatus) ? { status: status as ApprovalStatus } : undefined;
-    return { approvals: approvals.list(filter) };
+    const filter =
+      status && statuses.includes(status as ApprovalStatus) ? { status: status as ApprovalStatus } : undefined;
+    return { approvals: await approvals.list(filter) };
   });
 
   const decisionBody = z.object({ approvedBy: z.string().min(1) });
@@ -153,7 +156,7 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
     }
     const { approvedBy } = parsed.data;
 
-    const decision = approvals.approve(id, approvedBy);
+    const decision = await approvals.approve(id, approvedBy);
     if (!decision.ok || !decision.record) {
       reply.code(409);
       return { ok: false, reason: decision.reason, approval: decision.record };
@@ -161,6 +164,9 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
     const record = decision.record;
 
     // La seule porte vers l'exécution : jeton d'approbation + trace + audit.
+    const trace = async (entry: TraceEntry): Promise<void> => {
+      await store.addToolCall(entry);
+    };
     const execution = await registry.call(record.tool, record.input, {
       runId: record.runId,
       approval: {
@@ -169,11 +175,9 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
         approvedBy,
         at: record.approvedAt ?? new Date().toISOString(),
       },
-      trace: (entry: TraceEntry): void => {
-        store.addToolCall(entry);
-      },
+      trace,
     });
-    const marked = approvals.markExecuted(record.id, {
+    const marked = await approvals.markExecuted(record.id, {
       ok: execution.ok,
       data: execution.data,
       error: execution.error,
@@ -190,7 +194,7 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
       reply.code(400);
       return { ok: false, error: 'corps requis : { "approvedBy": string }' };
     }
-    const decision = approvals.reject(id, parsed.data.approvedBy);
+    const decision = await approvals.reject(id, parsed.data.approvedBy);
     if (!decision.ok || !decision.record) {
       reply.code(409);
       return { ok: false, reason: decision.reason, approval: decision.record };
