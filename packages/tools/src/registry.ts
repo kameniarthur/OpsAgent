@@ -52,6 +52,11 @@ export class ToolRegistry {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Définition d'un outil, pour valider les propositions du modèle (allowlist). */
+  getDefinition(name: string): ToolDefinition<any> | undefined {
+    return this.tools.get(name);
+  }
+
   async call(name: string, rawInput: unknown, opts: CallOptions): Promise<ToolOutput> {
     const startedAt = new Date().toISOString();
     const t0 = performance.now();

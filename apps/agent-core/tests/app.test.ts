@@ -40,8 +40,8 @@ beforeAll(async () => {
   const address = stub.address() as { port: number };
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
-  const { registry, store } = buildRuntime(baseUrl);
-  app = buildApp({ registry, store });
+  const runtime = buildRuntime(baseUrl);
+  app = buildApp(runtime);
   await app.ready();
 });
 
@@ -62,11 +62,20 @@ describe('agent-core — API', () => {
     expect(res.statusCode).toBe(200);
     const tools = res.json().tools as Array<{ name: string; permission: string }>;
     const names = tools.map((t) => t.name).sort();
-    expect(names).toEqual(['check_health', 'inspect_queue', 'read_logs']);
-    expect(tools.every((t) => t.permission === 'read')).toBe(true);
+    expect(names).toEqual([
+      'check_health',
+      'clear_cache',
+      'inspect_queue',
+      'read_logs',
+      'restart_worker',
+      'search_runbooks',
+    ]);
+    // Frontière visible dans le catalogue : 4 lectures libres, 2 écritures protégées.
+    expect(tools.filter((t) => t.permission === 'read')).toHaveLength(4);
+    expect(tools.filter((t) => t.permission === 'write')).toHaveLength(2);
   });
 
-  it('POST /runs/incident collecte trois signaux en parallèle et les trace — critère P1', async () => {
+  it('POST /runs/incident collecte les signaux et les trace — sans modèle, dégradation honnête', async () => {
     const res = await app.inject({ method: 'POST', url: '/runs/incident', payload: { service: 'billing-api' } });
     expect(res.statusCode).toBe(201);
 
@@ -76,17 +85,20 @@ describe('agent-core — API', () => {
     expect(body.signals.logs.ok).toBe(true);
     expect(body.signals.health.ok).toBe(true);
     expect(body.signals.queue.ok).toBe(true);
+    expect(body.summary).toBeUndefined();
+    expect(body.note).toContain('non configuré');
+    expect(body.actions.approvals).toHaveLength(0);
 
     const trace = body.trace as Array<{ tool: string; ok: boolean; durationMs: number; startedAt: string }>;
-    expect(trace).toHaveLength(3);
+    expect(trace).toHaveLength(4);
     const tools = trace.map((t) => t.tool).sort();
-    expect(tools).toEqual(['check_health', 'inspect_queue', 'read_logs']);
+    expect(tools).toEqual(['check_health', 'inspect_queue', 'read_logs', 'search_runbooks']);
     expect(trace.every((t) => t.ok)).toBe(true);
     expect(trace.every((t) => t.durationMs >= 0)).toBe(true);
     expect(trace.every((t) => typeof t.startedAt === 'string')).toBe(true);
   });
 
-  it('GET /runs/:id relit le run et sa trace complète', async () => {
+  it('GET /runs/:id relit le run, sa trace et son audit', async () => {
     const created = await app.inject({ method: 'POST', url: '/runs/incident', payload: { service: 'billing-api' } });
     const { runId } = created.json();
 
@@ -96,7 +108,8 @@ describe('agent-core — API', () => {
     const body = res.json();
     expect(body.run.id).toBe(runId);
     expect(body.run.status).toBe('completed');
-    expect(body.trace).toHaveLength(3);
+    expect(body.trace).toHaveLength(4);
+    expect(Array.isArray(body.audit)).toBe(true);
   });
 
   it('GET /runs/:id inconnu → 404', async () => {
@@ -111,15 +124,23 @@ describe('agent-core — API', () => {
 
   it('se dégrade honnêtement quand la demo-app est injoignable (INC-12)', async () => {
     const offline = buildRuntime('http://127.0.0.1:1');
-    const appOffline = buildApp({ registry: offline.registry, store: offline.store });
+    const appOffline = buildApp(offline);
     const res = await appOffline.inject({ method: 'POST', url: '/runs/incident', payload: { service: 'billing-api' } });
     expect(res.statusCode).toBe(201);
 
     const body = res.json();
     expect(body.status).toBe('completed');
-    // Le run se termine, mais les signaux disent la vérité : outils en échec, tracés comme tels.
+    // Les signaux distants disent la vérité : en échec, tracés comme tels.
     expect(body.signals.logs.ok).toBe(false);
-    expect((body.trace as Array<{ ok: boolean }>).every((t) => t.ok === false)).toBe(true);
+    expect(body.signals.health.ok).toBe(false);
+    expect(body.signals.queue.ok).toBe(false);
+
+    // La recherche de runbooks est LOCALE : elle fonctionne quand même,
+    // et c'est honnête — les symptômes disent « logs indisponibles ».
+    const trace = body.trace as Array<{ tool: string; ok: boolean }>;
+    expect(trace).toHaveLength(4);
+    expect(trace.filter((t) => t.ok === false)).toHaveLength(3);
+    expect(trace.find((t) => t.tool === 'search_runbooks')?.ok).toBe(true);
     await appOffline.close();
   });
 });

@@ -57,6 +57,13 @@ describe('ToolRegistry — la frontière des trois niveaux', () => {
     expect(typeof trace.startedAt).toBe('string');
   });
 
+  it("expose la définition d'un outil (pour valider les propositions du modèle)", () => {
+    const registry = new ToolRegistry();
+    registry.register(echo);
+    expect(registry.getDefinition('echo')?.permission).toBe('read');
+    expect(registry.getDefinition('introuvable')).toBeUndefined();
+  });
+
   it('refuse un outil inconnu — et le trace', async () => {
     const registry = new ToolRegistry();
     const traces: TraceEntry[] = [];

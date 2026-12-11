@@ -1,20 +1,34 @@
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { ToolRegistry, TraceEntry } from '@opsagent/tools';
+import type { ToolOutput, ToolRegistry, TraceEntry } from '@opsagent/tools';
+import type { ApprovalRecord, ApprovalService, ApprovalStatus, AuditLog } from './approvals.js';
+import { validateProposal } from './agent/diagnosis.js';
+import type { Diagnostician, IncidentSummary, ProposedAction } from './agent/diagnosis.js';
+import type { RunbookHit } from './runbooks.js';
 import type { RunStore } from './store.js';
 
 export interface AppDeps {
   registry: ToolRegistry;
   store: RunStore;
+  approvals: ApprovalService;
+  audit: AuditLog;
+  /** Absent → dégradation honnête : signaux collectés, note explicite, aucune invention. */
+  diagnostician?: Diagnostician;
 }
 
 /**
- * L'API de P1 — la couche d'entrée du schéma d'architecture (cadrage §9.2).
- * Le webhook générique est LE chemin principal (correction v1.1 n°2) ;
- * Slack arrive en P2 comme surcouche de démo.
+ * L'API P2 — le cycle complet du module Incident :
+ *   POST /runs/incident        signaux → diagnostic structuré → propositions (rien exécuté)
+ *   GET  /approvals            la file visible du centre d'approbation
+ *   POST /approvals/:id/approve   le « oui » humain → exécution tracée + audit
+ *   POST /approvals/:id/reject    le refus → rien ne bouge
+ *
+ * Le webhook générique reste LE chemin principal (correction v1.1 n°2) ;
+ * Slack arrivera en surcouche et appellera ces mêmes routes.
  */
-export function buildApp({ registry, store }: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
+export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
+  const { registry, store, approvals, audit, diagnostician } = deps;
   const app = Fastify({ logger: opts.logger ?? false });
 
   app.get('/up', async () => ({ ok: true, service: 'agent-core' }));
@@ -37,19 +51,55 @@ export function buildApp({ registry, store }: AppDeps, opts: { logger?: boolean 
     };
     const call = (tool: string, input: unknown) => registry.call(tool, input, { runId, trace });
 
-    // Collecte parallèle des signaux. registry.call ne lève jamais :
-    // un outil indisponible devient un signal dégradé, pas un crash du run (dégradation honnête, INC-12).
+    // 1. Collecte parallèle des signaux (registry.call ne lève jamais).
     const [logs, health, queue] = await Promise.all([
       call('read_logs', { service, windowMinutes: 5, limit: 200 }),
       call('check_health', { service }),
       call('inspect_queue', { service }),
     ]);
 
+    // 2. Runbooks pertinents (INC-05), injectés dans le contexte du diagnostic.
+    const runbooksResult = await call('search_runbooks', { symptoms: buildSymptoms(service, { logs, health, queue }) });
+    const runbookHits = extractRunbookHits(runbooksResult);
+
+    // 3. Diagnostic structuré → propositions validées par le registre.
+    let summary: IncidentSummary | undefined;
+    let note: string | undefined;
+    const suggestions: ProposedAction[] = [];
+    const invalid: Array<{ action: ProposedAction; reason: string }> = [];
+    const approvalRecords: ApprovalRecord[] = [];
+
+    if (diagnostician) {
+      try {
+        summary = await diagnostician.diagnose({ service, signals: { logs, health, queue }, runbooks: runbookHits });
+        for (const action of summary.actions) {
+          const verdict = validateProposal(registry, action);
+          if (verdict.kind === 'invalid') {
+            invalid.push({ action: verdict.action, reason: verdict.reason });
+          } else if (verdict.kind === 'write') {
+            approvalRecords.push(
+              approvals.request({ runId, tool: action.tool, input: action.input, rationale: action.rationale }),
+            );
+          } else {
+            suggestions.push(verdict.action);
+          }
+        }
+      } catch (err) {
+        summary = undefined;
+        note = `échec du diagnostic : ${err instanceof Error ? err.message : String(err)} — signaux conservés, aucune action proposée`;
+      }
+    } else {
+      note = "modèle non configuré (MODEL_PROVIDER) — signaux collectés, diagnostic absent : dégradation honnête, pas d'invention";
+    }
+
     store.endRun(runId, 'completed');
     reply.code(201);
     return {
       runId,
       status: 'completed',
+      summary,
+      note,
+      actions: { suggestions, approvals: approvalRecords, invalid },
       signals: { logs, health, queue },
       trace: store.getTrace(runId),
     };
@@ -64,8 +114,107 @@ export function buildApp({ registry, store }: AppDeps, opts: { logger?: boolean 
       reply.code(404);
       return { ok: false, error: 'run inconnu' };
     }
-    return { run, trace: store.getTrace(run.id) };
+    return { run, trace: store.getTrace(run.id), audit: audit.list(run.id) };
+  });
+
+  const statuses: ApprovalStatus[] = ['pending', 'approved', 'rejected', 'expired', 'executed'];
+
+  app.get('/approvals', async (request) => {
+    const { status } = (request.query ?? {}) as { status?: string };
+    const filter = status && statuses.includes(status as ApprovalStatus) ? { status: status as ApprovalStatus } : undefined;
+    return { approvals: approvals.list(filter) };
+  });
+
+  const decisionBody = z.object({ approvedBy: z.string().min(1) });
+
+  app.post('/approvals/:id/approve', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const parsed = decisionBody.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { ok: false, error: 'corps requis : { "approvedBy": string }' };
+    }
+    const { approvedBy } = parsed.data;
+
+    const decision = approvals.approve(id, approvedBy);
+    if (!decision.ok || !decision.record) {
+      reply.code(409);
+      return { ok: false, reason: decision.reason, approval: decision.record };
+    }
+    const record = decision.record;
+
+    // La seule porte vers l'exécution : jeton d'approbation + trace + audit.
+    const execution = await registry.call(record.tool, record.input, {
+      runId: record.runId,
+      approval: {
+        runId: record.runId,
+        tool: record.tool,
+        approvedBy,
+        at: record.approvedAt ?? new Date().toISOString(),
+      },
+      trace: (entry: TraceEntry): void => {
+        store.addToolCall(entry);
+      },
+    });
+    const marked = approvals.markExecuted(record.id, {
+      ok: execution.ok,
+      data: execution.data,
+      error: execution.error,
+      errorKind: execution.errorKind,
+    });
+
+    return { ok: marked.ok, approval: marked.record, execution };
+  });
+
+  app.post('/approvals/:id/reject', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const parsed = decisionBody.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { ok: false, error: 'corps requis : { "approvedBy": string }' };
+    }
+    const decision = approvals.reject(id, parsed.data.approvedBy);
+    if (!decision.ok || !decision.record) {
+      reply.code(409);
+      return { ok: false, reason: decision.reason, approval: decision.record };
+    }
+    return { ok: true, approval: decision.record };
   });
 
   return app;
+}
+
+/** Construit les symptônes pour la recherche de runbooks depuis les signaux redactés. */
+function buildSymptoms(
+  service: string,
+  signals: { logs: ToolOutput; health: ToolOutput; queue: ToolOutput },
+): string {
+  const parts: string[] = [service];
+
+  if (signals.health.ok && isRecord(signals.health.data)) {
+    parts.push(`worker=${String(signals.health.data['worker'] ?? 'inconnu')}`);
+  }
+  if (signals.queue.ok && isRecord(signals.queue.data)) {
+    const queue = signals.queue.data['queue'];
+    if (isRecord(queue)) parts.push(`failed=${String(queue['failed'] ?? 0)}`);
+  }
+  if (signals.logs.ok && isRecord(signals.logs.data) && Array.isArray(signals.logs.data['lines'])) {
+    const lines = signals.logs.data['lines'] as Array<{ level?: unknown; message?: unknown }>;
+    for (const line of lines.slice(0, 3)) {
+      if (line.level === 'error' && typeof line.message === 'string') parts.push(line.message);
+    }
+  } else {
+    parts.push('logs indisponibles');
+  }
+  return parts.join(' ');
+}
+
+function extractRunbookHits(result: ToolOutput): RunbookHit[] {
+  if (!result.ok || !isRecord(result.data)) return [];
+  const hits = result.data['hits'];
+  return Array.isArray(hits) ? (hits as RunbookHit[]) : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
