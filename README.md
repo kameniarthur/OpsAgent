@@ -17,26 +17,37 @@ Deux invariants, vérifiés par les tests : **une action non traçable n'est pas
 
 ## Démarrage rapide
 
-Prérequis : Node 22+, pnpm 9/10. P1 ne nécessite **ni Docker ni Slack**.
+Prérequis : Node 22+, pnpm 9/10. P1/P2 ne nécessitent **ni Docker ni Slack ni clé IA**.
 
 ```bash
 pnpm install
-pnpm test          # registry + API — verts sans Docker
-pnpm dev           # demo-app (:3002) + agent-core (:3001)
+cp .env.example .env        # MODEL_PROVIDER=fake : scénario figé, reproductible hors ligne
+pnpm test                   # 39 tests verts sans aucun service externe
+pnpm dev                    # demo-app (:3002) + agent-core (:3001)
 ```
 
-Puis déclenche l'incident du scénario INC-1042 :
+Puis joue l'incident INC-1042 complet — du diagnostic à la correction approuvée :
 
-```bash
-curl -X POST http://127.0.0.1:3002/chaos/deploy          # le déploiement tue le worker
-curl -X POST http://127.0.0.1:3001/runs/incident \
-     -H 'content-type: application/json' \
-     -d '{"service":"billing-api"}'
+```powershell
+# 1. Un déploiement tue le worker de billing-api
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3002/chaos/deploy
+
+# 2. L'agent diagnostique : signaux en parallèle, runbooks, résumé structuré, propositions
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/runs/incident `
+  -ContentType "application/json" -Body '{"service":"billing-api"}'
+#    → summary (cause, confiance, preuves) + actions.approvals EN ATTENTE + rien d'exécuté
+
+# 3. L'humain décide — la seule porte vers l'exécution
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/approvals/ACT-0001/approve `
+  -ContentType "application/json" -Body '{"approvedBy":"arthur"}'
+#    → restart_worker exécuté, tracé, audité ; la demo-app confirme worker=alive
 ```
 
-Réponse : un run `INC-000n`, trois signaux collectés **en parallèle** (logs, santé, file) et la trace complète des appels d'outils. `GET /runs/:id` pour relire, `GET /runs` pour lister.
+Pour relire : `GET /runs/INC-0001` (run + trace + audit), `GET /approvals?status=pending` (file d'approbation).
 
-> Sur Windows, P1 tourne nativement. À partir de P2 (sandbox Docker, Postgres), travaille dans **WSL2** (ADR-0001).
+> **Modèles** : `MODEL_PROVIDER=none` (défaut, dégradation honnête — aucun diagnostic inventé) · `fake` (démo figée hors ligne) · `openai`/`anthropic` (clés requises ; modèles autorisés listés dans `apps/agent-core/src/config/models.ts`).
+>
+> Sur Windows, P1/P2 tournent nativement. WSL2 devient utile en P3 (compose) et obligatoire en P4 (sandbox).
 
 ## Structure
 
@@ -57,8 +68,9 @@ OpsAgent/
 | Phase | Contenu | Statut |
 |---|---|---|
 | **P0 — Cadrage** | docs, revue critique, ADR-001 (stack Node.js + TS), CI | ✅ |
-| **P1 — Socle MCP** | ToolRegistry + Zod, 3 outils de lecture tracés, frontière écriture→approbation, serveur MCP stdio, demo-app | ✅ ce dépôt |
-| P2 — Incident MVP | LLM (Vercel AI SDK), résumé structuré, ApprovalService + Slack, scénario bout en bout | prochain |
+| **P1 — Socle MCP** | ToolRegistry + Zod, 3 outils de lecture tracés, frontière écriture→approbation, serveur MCP stdio, demo-app | ✅ |
+| **P2 — Incident MVP** | Diagnostic LLM structuré (fake/openai/anthropic), outils d'écriture (`restart_worker`, `clear_cache`), ApprovalService + audit + expiration, recherche de runbooks, routes d'approbation | ✅ ce dépôt |
+| P2.5 — Slack | Surcouche de démo : boutons Approuver/Refuser appelant les routes d'approbation | prochain |
 | P3 — Mesure | Drizzle + Postgres (compose), évals gold, dashboard, coûts | |
 | P4 — Code Agent | sandbox Docker, worktrees, PR brouillon | |
 
