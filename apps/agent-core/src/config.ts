@@ -6,4 +6,11 @@ function positiveInt(value: string | undefined, fallback: number): number {
 export const config = {
   port: positiveInt(process.env.APP_PORT, 3001),
   demoAppUrl: process.env.DEMO_APP_URL ?? 'http://127.0.0.1:3002',
+
+  // Diagnostic P2 — none (défaut : dégradation honnête, zéro coût),
+  // fake (scénario figé hors ligne), openai / anthropic (clés requises).
+  modelProvider: process.env.MODEL_PROVIDER ?? 'none',
+  triageModel: process.env.TRIAGE_MODEL,
+  openaiApiKey: process.env.OPENAI_API_KEY,
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY,
 } as const;
