@@ -1,17 +1,10 @@
 import { z } from 'zod';
 import { defineTool } from '@opsagent/tools';
-import type { ToolContext, ToolDefinition, ToolOutput } from '@opsagent/tools';
-
-const ok = (data: unknown): ToolOutput => ({ ok: true, data });
-
-async function getJson(url: string, ctx: ToolContext): Promise<Record<string, unknown>> {
-  const res = await fetch(url, { signal: ctx.signal, headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url}`);
-  return (await res.json()) as Record<string, unknown>;
-}
+import type { ToolDefinition } from '@opsagent/tools';
+import { getJson } from './http.js';
 
 /**
- * Les outils de lecture de P1, branchés sur la demo-app observée.
+ * Les outils de LECTURE de P1, branchés sur la demo-app observée.
  * Les contrats suivent l'annexe B du cadrage
  * (read_logs : service requis, windowMinutes 1..60, limit ≤ 200, timeout 8 s, secrets masqués).
  */
@@ -30,7 +23,7 @@ export function createDemoTools(demoAppUrl: string): Array<ToolDefinition<any>> 
         limit: z.number().int().min(1).max(200).default(200),
       }),
       handler: async (input, ctx) =>
-        ok(await getJson(`${base}/logs?limit=${input.limit}&windowMinutes=${input.windowMinutes}`, ctx)),
+        getJson(`${base}/logs?limit=${input.limit}&windowMinutes=${input.windowMinutes}`, ctx),
     }),
     defineTool({
       name: 'check_health',
@@ -39,7 +32,7 @@ export function createDemoTools(demoAppUrl: string): Array<ToolDefinition<any>> 
       timeoutMs: 5000,
       redactSecrets: true,
       inputSchema: z.object({ service: z.string().min(1) }),
-      handler: async (_input, ctx) => ok(await getJson(`${base}/up`, ctx)),
+      handler: async (_input, ctx) => getJson(`${base}/up`, ctx),
     }),
     defineTool({
       name: 'inspect_queue',
@@ -48,7 +41,7 @@ export function createDemoTools(demoAppUrl: string): Array<ToolDefinition<any>> 
       timeoutMs: 5000,
       redactSecrets: true,
       inputSchema: z.object({ service: z.string().min(1) }),
-      handler: async (_input, ctx) => ok(await getJson(`${base}/status`, ctx)),
+      handler: async (_input, ctx) => getJson(`${base}/status`, ctx),
     }),
   ];
 }
