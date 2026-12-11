@@ -6,6 +6,7 @@
   "description": "L'application « observée », volontairement cassable — livrable explicite de P2.",
   "scripts": {
     "dev": "node index.mjs",
-    "start": "node index.mjs"
+    "start": "node index.mjs",
+    "test": "node --test tests/"
   }
 }
