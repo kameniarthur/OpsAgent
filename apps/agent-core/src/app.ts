@@ -1,13 +1,19 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import { simpleGit } from 'simple-git';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ToolOutput, ToolRegistry, TraceEntry } from '@opsagent/tools';
+import { applyPlan, validatePlan } from './agent/code-plan.js';
+import type { CodeIssue, CodePlanner } from './agent/code-plan.js';
 import type { ApprovalRecord, ApprovalService, ApprovalStatus, AuditLog } from './approvals.js';
 import { validateProposal } from './agent/diagnosis.js';
 import type { Diagnostician, IncidentSummary, ProposedAction } from './agent/diagnosis.js';
+import type { PullRequestPort } from './pull-requests.js';
 import type { RunbookHit } from './runbooks.js';
+import type { SandboxResult } from './sandbox.js';
 import type { RunStore } from './store.js';
+import type { WorktreeService } from './worktree.js';
 
 export interface AppDeps {
   registry: ToolRegistry;
@@ -16,6 +22,9 @@ export interface AppDeps {
   audit: AuditLog;
   /** Absent → dégradation honnête : signaux collectés, note explicite, aucune invention. */
   diagnostician?: Diagnostician;
+  /** Absent → POST /runs/code répond que le module Code n'est pas configuré. */
+  code?: { planner: CodePlanner; worktrees: WorktreeService; defaultRepoPath?: string };
+  pullRequests: PullRequestPort;
 }
 
 /**
@@ -29,7 +38,7 @@ export interface AppDeps {
  * Slack arrive en surcouche et appellera ces mêmes routes.
  */
 export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
-  const { registry, store, approvals, audit, diagnostician } = deps;
+  const { registry, store, approvals, audit, diagnostician, code, pullRequests } = deps;
   const app = Fastify({ logger: opts.logger ?? false });
 
   // CORS limité aux origines locales de développement (dashboard sur :3000).
@@ -125,6 +134,149 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
   });
 
   app.get('/runs', async () => ({ runs: await store.listRuns() }));
+
+  app.get('/pull-requests', async () => ({ pullRequests: pullRequests.list() }));
+
+  const codeBody = z.object({
+    repoPath: z.string().min(1).optional(),
+    issue: z.object({
+      number: z.number().int().positive().optional(),
+      title: z.string().min(1),
+      description: z.string().min(1),
+    }),
+  });
+
+  /**
+   * POST /runs/code — le cycle COD (P4) : issue → plan publié → patch dans un
+   * worktree JETABLE → tests en sandbox → si vert : create_pull_request en
+   * ATTENTE D'APPROBATION. La frontière vaut pour le code comme pour l'ops :
+   * l'agent prépare tout, l'humain ouvre la PR (COD-09), et sandbox rouge =
+   * aucune PR, jamais (COD-10).
+   */
+  app.post('/runs/code', async (request, reply) => {
+    if (!code) {
+      reply.code(503);
+      return { ok: false, error: 'module Code non configuré (codePlanner requis au runtime)' };
+    }
+    const parsed = codeBody.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { ok: false, error: 'corps requis : { repoPath?, issue: { number?, title, description } }' };
+    }
+    const repoPath = parsed.data.repoPath ?? code.defaultRepoPath;
+    if (!repoPath) {
+      reply.code(400);
+      return { ok: false, error: 'repoPath requis (ou defaultRepoPath au runtime)' };
+    }
+    const issue: CodeIssue = parsed.data.issue;
+
+    const runId = await store.createRun({ type: 'code', trigger: 'webhook' });
+    const trace = async (entry: TraceEntry): Promise<void> => {
+      await store.addToolCall(entry);
+    };
+    const call = (tool: string, input: unknown) => registry.call(tool, input, { runId, trace });
+
+    // 1. Inspection réelle du dépôt (lecture, tracée) — COD-03.
+    const inspected = await call('inspect_repository', { repoPath });
+
+    // 2. Le plan, publié AVANT toute écriture (COD-04).
+    const plan = await code.planner.plan({ issue, repoPath });
+
+    // 3. Le garde-fou : le planner propose, validatePlan décide.
+    const verdict = validatePlan(repoPath, plan);
+    if (!verdict.ok) {
+      const invalidResult = { plan, invalid: verdict.errors, inspected: inspected.ok };
+      await store.endRun(runId, 'completed', invalidResult);
+      reply.code(201);
+      return {
+        runId,
+        status: 'completed',
+        result: invalidResult,
+        note: 'plan écarté par le garde-fou — aucune écriture effectuée',
+        trace: await store.getTrace(runId),
+      };
+    }
+
+    // 4. Worktree jetable (COD-05) — la branche courante n'existe pas pour nous.
+    const branch = `agent/issue-${issue.number ?? runId.toLowerCase()}`;
+    const handle = await code.worktrees.create(repoPath, branch);
+
+    try {
+      // 5. Le patch vit dans la copie, jamais dans le dépôt.
+      await applyPlan(handle.worktreePath, plan);
+      const git = simpleGit(handle.worktreePath);
+      await git.add('.');
+      // Identité de commit limitée à CETTE commande (-c) — aucune écriture de config.
+      await git.raw([
+        '-c', 'user.name=OpsAgent Agent',
+        '-c', 'user.email=agent@opsagent.local',
+        'commit', '-m', plan.title, '--no-verify',
+      ]);
+
+      // 6. Validation en sandbox (COD-08) — outil VALIDATION, libre et tracé.
+      const tests = await call('run_tests', {
+        command: plan.testCommand,
+        workdir: handle.worktreePath,
+      });
+      const sandbox = (tests.data ?? undefined) as SandboxResult | undefined;
+
+      if (tests.ok && sandbox) {
+        // 7. La PR brouillon est PRÊTE — ouverte seulement après le clic humain.
+        const prBody = [
+          `## Objet`,
+          issue.description,
+          '',
+          `## Plan exécuté`,
+          ...plan.steps.map((step, i) => `${i + 1}. ${step}`),
+          '',
+          `## Modifs`,
+          ...plan.files.map((f) => `- ${f.path} : ${f.replaces.map((r) => `« ${r.from} » → « ${r.to} »`).join(' ; ')}`),
+          '',
+          `## Vérifications (sandbox : réseau coupé)`,
+          `- tests : exit ${sandbox.exitCode}, ${sandbox.durationMs} ms`,
+          '',
+          `Décision humaine requise : merge non effectué par l'agent (COD-12).`,
+        ].join('\n');
+
+        const approval = await approvals.request({
+          runId,
+          tool: 'create_pull_request',
+          input: { title: plan.title, branch, body: prBody, runId },
+          rationale: `tests verts en sandbox (exit ${sandbox.exitCode}) — plan : ${plan.steps.join(' ; ')}`,
+        });
+
+        const greenResult = {
+          plan,
+          tests: sandbox,
+          approval: {
+            id: approval.id,
+            tool: approval.tool,
+            status: approval.status,
+            rationale: approval.rationale,
+          },
+          branch,
+          worktree: handle.worktreePath,
+        };
+        await store.endRun(runId, 'completed', greenResult);
+        reply.code(201);
+        return { runId, status: 'completed', result: greenResult, trace: await store.getTrace(runId) };
+      }
+
+      // COD-10 : rouge → aucune PR, le rapport joint au run.
+      const refusedResult = {
+        plan,
+        tests: sandbox,
+        refused: `sandbox rouge (exit ${sandbox?.exitCode ?? '?'}${sandbox?.timedOut ? ', timeout' : ''}) — aucune PR ouverte (COD-10)`,
+        branch,
+      };
+      await store.endRun(runId, 'completed', refusedResult);
+      reply.code(201);
+      return { runId, status: 'completed', result: refusedResult, trace: await store.getTrace(runId) };
+    } finally {
+      // Le checkout est jetable — la branche survit (elle porte le patch).
+      await code.worktrees.remove(repoPath, handle.worktreePath).catch(() => undefined);
+    }
+  });
 
   app.get('/runs/:id', async (request, reply) => {
     const { id } = request.params as { id: string };

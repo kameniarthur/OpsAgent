@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { FakeCodePlanner } from './agent/fake-code-planner.js';
 import { createDiagnostician } from './agent/provider.js';
 import { config } from './config.js';
 import { createDb } from './db/client.js';
@@ -25,14 +26,24 @@ async function main(): Promise<void> {
     await migrateDb(db);
   }
 
-  const runtime = buildRuntime(config.demoAppUrl, { diagnostician, db });
+  // Module Code : CODE_REPO_PATH présent → cycle COD avec le planner figé.
+  // L'adaptateur LLM réel (et Octokit pour les vraies PR) se brancheront ici.
+  const codePlanner = config.codeRepoPath ? new FakeCodePlanner() : undefined;
+
+  const runtime = buildRuntime(config.demoAppUrl, {
+    diagnostician,
+    db,
+    codePlanner,
+    codeRepoPath: config.codeRepoPath,
+  });
   const app = buildApp(runtime, { logger: true });
   await app.listen({ port: config.port, host: '127.0.0.1' });
 
   const names = runtime.registry.list().map((t) => t.name).join(', ');
   const persistence = db ? 'Postgres (runs rejouables)' : 'mémoire (mode démo)';
+  const codeModule = runtime.code ? `module Code actif (${config.codeRepoPath})` : 'module Code inactif';
   app.log.info(
-    `agent-core prêt sur http://127.0.0.1:${config.port} — outils : ${names} — modèle : ${config.modelProvider} — persistance : ${persistence}`,
+    `agent-core prêt sur http://127.0.0.1:${config.port} — outils : ${names} — modèle : ${config.modelProvider} — persistance : ${persistence} — ${codeModule}`,
   );
 }
 

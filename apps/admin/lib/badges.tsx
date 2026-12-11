@@ -1,12 +1,16 @@
-export function PermissionBadge({ permission }: { permission: 'read' | 'write' }) {
-  const isWrite = permission === 'write';
+export function PermissionBadge({ permission }: { permission: 'read' | 'write' | 'validate' }) {
+  const cls =
+    permission === 'write'
+      ? 'border-ops-err/50 text-ops-err'
+      : permission === 'validate'
+        ? 'border-ops-accent/50 text-ops-accent'
+        : 'border-ops-ok/40 text-ops-ok';
+  const label = permission === 'write' ? 'Écriture' : permission === 'validate' ? 'Validation' : 'Lecture';
   return (
     <span
-      className={`inline-block whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
-        isWrite ? 'border-ops-err/50 text-ops-err' : 'border-ops-ok/40 text-ops-ok'
-      }`}
+      className={`inline-block whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${cls}`}
     >
-      {isWrite ? 'Écriture' : 'Lecture'}
+      {label}
     </span>
   );
 }

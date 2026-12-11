@@ -16,4 +16,7 @@ export const config = {
 
   // Persistance P3.5 — absente : store mémoire (mode démo).
   databaseUrl: process.env.DATABASE_URL,
+
+  // Module Code (P4) — présent : cycle COD actif (planner figé hors ligne).
+  codeRepoPath: process.env.CODE_REPO_PATH,
 } as const;

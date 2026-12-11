@@ -16,8 +16,6 @@ interface ToolsResponse {
 export default function ToolsPage() {
   const { data, error } = usePolling<ToolsResponse>(`${API_URL}/tools`, 10000);
   const tools = data?.tools ?? [];
-  const reads = tools.filter((t) => t.permission === 'read');
-  const writes = tools.filter((t) => t.permission === 'write');
 
   return (
     <section>
@@ -43,32 +41,54 @@ export default function ToolsPage() {
 
       {data && (
         <div className="space-y-6" aria-live="polite">
-          <div>
-            <div className="mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-ops-ok">
-              <span className="inline-block h-2 w-2 rounded-full bg-ops-ok" aria-hidden="true" />
-              Lectures — libres et tracées
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              {reads.map((tool) => (
-                <ToolCard key={tool.name} tool={tool} />
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-ops-err">
-              <span className="inline-block h-2 w-2 rounded-full bg-ops-err" aria-hidden="true" />
-              Écritures — approbation humaine requise
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              {writes.map((tool) => (
-                <ToolCard key={tool.name} tool={tool} />
-              ))}
-            </div>
-          </div>
+          <ToolGroup
+            label="Lectures — libres et tracées"
+            dotClass="bg-ops-ok"
+            textClass="text-ops-ok"
+            tools={tools.filter((t) => t.permission === 'read')}
+          />
+          <ToolGroup
+            label="Validation — sandbox isolé, libre et tracé"
+            dotClass="bg-ops-accent"
+            textClass="text-ops-accent"
+            tools={tools.filter((t) => t.permission === 'validate')}
+          />
+          <ToolGroup
+            label="Écritures — approbation humaine requise"
+            dotClass="bg-ops-err"
+            textClass="text-ops-err"
+            tools={tools.filter((t) => t.permission === 'write')}
+          />
         </div>
       )}
     </section>
+  );
+}
+
+function ToolGroup({
+  label,
+  dotClass,
+  textClass,
+  tools,
+}: {
+  label: string;
+  dotClass: string;
+  textClass: string;
+  tools: ToolSummary[];
+}) {
+  if (tools.length === 0) return null;
+  return (
+    <div>
+      <div className={`mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider ${textClass}`}>
+        <span className={`inline-block h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+        {label}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {tools.map((tool) => (
+          <ToolCard key={tool.name} tool={tool} />
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -17,7 +17,7 @@ export class PgRunStore implements RunStore {
   constructor(private readonly db: Db) {}
 
   async createRun(init: { type: string; trigger: string }): Promise<string> {
-    const prefix = init.type === 'incident' ? 'INC' : 'RUN';
+    const prefix = init.type === 'incident' ? 'INC' : init.type === 'code' ? 'CODE' : 'RUN';
     const result = await this.db.execute(
       sql`SELECT COALESCE(MAX(CAST(SUBSTRING(id FROM 5) AS INTEGER)), 0) + 1 AS n FROM ${agentRuns} WHERE id LIKE ${prefix + '-%'}`,
     );

@@ -57,11 +57,35 @@ describe('ToolRegistry — la frontière des trois niveaux', () => {
     expect(typeof trace.startedAt).toBe('string');
   });
 
-  it("expose la définition d'un outil (pour valider les propositions du modèle)", () => {
-    const registry = new ToolRegistry();
+  it("expose la définition d'un outil (pour valider les propositions du modèle)", () => {    const registry = new ToolRegistry();
     registry.register(echo);
     expect(registry.getDefinition('echo')?.permission).toBe('read');
     expect(registry.getDefinition('introuvable')).toBeUndefined();
+  });
+
+  it('un outil VALIDATION (annexe B) s\'exécute librement, sandboxé et tracé', async () => {
+    const registry = new ToolRegistry();
+    registry.register(
+      defineTool({
+        name: 'run_tests',
+        description: 'exécute les tests dans le sandbox',
+        inputSchema: z.object({ command: z.string() }),
+        permission: 'validate',
+        timeoutMs: 1000,
+        redactSecrets: false,
+        handler: async () => ({ ok: true, data: { exitCode: 0 } }),
+      }),
+    );
+    const traces: TraceEntry[] = [];
+
+    // Pas d'approbation requise : c'est une VALIDATION, isolée en sandbox.
+    const out = await registry.call('run_tests', { command: 'node --test' }, {
+      runId: 'RUN-V1',
+      trace: (e) => { traces.push(e); },
+    });
+
+    expect(out.ok).toBe(true);
+    expect(traces[0]!.permission).toBe('validate');
   });
 
   it('refuse un outil inconnu — et le trace', async () => {

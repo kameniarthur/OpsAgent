@@ -60,7 +60,7 @@ export interface AuditEvent {
 export interface ToolSummary {
   name: string;
   description: string;
-  permission: 'read' | 'write';
+  permission: 'read' | 'write' | 'validate';
   timeoutMs: number;
 }
 

@@ -33,7 +33,7 @@ export class InMemoryRunStore implements RunStore {
 
   async createRun(init: { type: string; trigger: string }): Promise<string> {
     this.counter += 1;
-    const prefix = init.type === 'incident' ? 'INC' : 'RUN';
+    const prefix = init.type === 'incident' ? 'INC' : init.type === 'code' ? 'CODE' : 'RUN';
     const id = `${prefix}-${String(this.counter).padStart(4, '0')}`;
     this.runs.push({ id, ...init, status: 'running', startedAt: new Date().toISOString() });
     this.calls.set(id, []);

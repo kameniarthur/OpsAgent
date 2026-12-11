@@ -10,7 +10,7 @@ import type {
 export interface ToolSummary {
   name: string;
   description: string;
-  permission: 'read' | 'write';
+  permission: 'read' | 'write' | 'validate';
   timeoutMs: number;
 }
 
@@ -37,7 +37,7 @@ export class ToolRegistry {
     if (this.tools.has(def.name)) {
       throw new Error(`outil déjà enregistré : ${def.name}`);
     }
-    if (def.permission !== 'read' && def.permission !== 'write') {
+    if (def.permission !== 'read' && def.permission !== 'write' && def.permission !== 'validate') {
       throw new Error(`permission invalide pour ${def.name} : ${String(def.permission)}`);
     }
     if (!Number.isFinite(def.timeoutMs) || def.timeoutMs <= 0) {

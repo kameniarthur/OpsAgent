@@ -1,7 +1,13 @@
 import type { ZodType } from 'zod';
 
-/** Le niveau de la frontière : lecture libre et tracée, écriture après approbation humaine. */
-export type ToolPermission = 'read' | 'write';
+/**
+ * La frontière, version annexe B du cadrage : trois types d'outils.
+ *   read     — lecture libre et tracée
+ *   validate  — exécution ISOLÉE en sandbox (tests, lint) : libre et tracée,
+ *               mais jamais sur l'état réel du système
+ *   write    — écriture : approbation humaine obligatoire
+ */
+export type ToolPermission = 'read' | 'write' | 'validate';
 
 /** Chaque échec est nommé, jamais avalé : la trace doit dire *pourquoi*. */
 export type ToolErrorKind =

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { dockerBinCandidates } from './docker-bin.js';
 
@@ -74,7 +74,6 @@ export function composeSandboxArgs(input: {
 function resolveDockerBin(): string | undefined {
   for (const candidate of dockerBinCandidates()) {
     try {
-      const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
       const probe = spawnSync(candidate, ['--version'], { stdio: 'ignore', timeout: 10_000 });
       if (probe.status === 0) return candidate;
     } catch {
