@@ -15,7 +15,7 @@ export interface AppDeps {
  * Slack arrive en P2 comme surcouche de démo.
  */
 export function buildApp({ registry, store }: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
-  const app = Fastify({ logger: opts.logger ?? false, disableRequestLogging: true });
+  const app = Fastify({ logger: opts.logger ?? false });
 
   app.get('/up', async () => ({ ok: true, service: 'agent-core' }));
 
