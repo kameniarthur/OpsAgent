@@ -28,4 +28,8 @@ jobs:
       - name: Tests
         run: pnpm test
 
-      # TODO P3 : job `agent:evaluate` déclenché sur tout commit touchant un prompt (F15).
+      # F15 : aucun commit ne passe si un scénario gold régresse ou viole un invariant.
+      - name: Évaluations gold (agent:evaluate)
+        run: pnpm evaluate
+
+      # TODO P3+ : gold privé hors CI (correction v1.1 n°6) quand un prompt réel entre en jeu.

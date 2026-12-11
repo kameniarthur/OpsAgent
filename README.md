@@ -22,7 +22,8 @@ Prérequis : Node 22+, pnpm 9/10. P1/P2 ne nécessitent **ni Docker ni Slack ni 
 ```bash
 pnpm install
 cp .env.example .env        # MODEL_PROVIDER=fake : scénario figé, reproductible hors ligne
-pnpm test                   # 39 tests verts sans aucun service externe
+pnpm test                   # tous les tests verts sans aucun service externe
+pnpm evaluate               # 10 scénarios gold — 10/10 ou la CI refuse le merge
 pnpm dev                    # demo-app (:3002) + agent-core (:3001)
 ```
 
@@ -71,7 +72,9 @@ OpsAgent/
 | **P1 — Socle MCP** | ToolRegistry + Zod, 3 outils de lecture tracés, frontière écriture→approbation, serveur MCP stdio, demo-app | ✅ |
 | **P2 — Incident MVP** | Diagnostic LLM structuré (fake/openai/anthropic), outils d'écriture (`restart_worker`, `clear_cache`), ApprovalService + audit + expiration, recherche de runbooks, routes d'approbation | ✅ ce dépôt |
 | P2.5 — Slack | Surcouche de démo : boutons Approuver/Refuser appelant les routes d'approbation | prochain |
-| P3 — Mesure | Drizzle + Postgres (compose), évals gold, dashboard, coûts | |
+| **P3 — Évaluations** | 10 scénarios gold rejouables (`pnpm evaluate`), notés selon l'annexe C (cause 40, preuves 20, action 20, attente 20, seuil 80), invariants pass/fail séparés, branchées en CI | ✅ 10/10 en local |
+| P3.5 — Persistance | Drizzle + Postgres (compose) : runs rejouables, approbations et audit durables | |
+| P3.6 — Dashboard | Next.js : runs, approbations, évals, coûts | |
 | P4 — Code Agent | sandbox Docker, worktrees, PR brouillon | |
 
 Jalons : J1 (gel des contrats d'outils) approché dès que les 5 outils de lecture existent.
