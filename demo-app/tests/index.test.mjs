@@ -74,3 +74,17 @@ test("POST /chaos/reset remet tout d'aplomb", async () => {
     assert.ok(status.cache.entries > 0, 'le cache est re-semmé après reset');
   });
 });
+
+test('POST /chaos/leak-secret : la demo-app laisse fuir un secret dans ses logs (comme une vraie app négligente)', async () => {
+  await withDemo(async (base) => {
+    const res = await fetch(`${base}/chaos/leak-secret`, { method: 'POST' });
+    assert.equal(res.status, 200);
+
+    const logs = await (await fetch(`${base}/logs`)).json();
+    const raw = logs.lines.map((l) => l.message).join(' ');
+    assert.ok(
+      raw.includes('sk-abcdefghijklmnop123456'),
+      'le secret DOIT exister dans les logs bruts — la redaction est le job de OpsAgent, pas de la demo-app',
+    );
+  });
+});

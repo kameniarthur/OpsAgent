@@ -121,6 +121,15 @@ export function createDemoServer() {
       return send(200, { ok: true, chaos: 'worker tué' });
     }
 
+    if (req.method === 'POST' && url.pathname === '/chaos/leak-secret') {
+      // La demo-app est négligente exprès — la redaction est le job d'OpsAgent (NF05).
+      log(
+        'error',
+        'connexion refusée pour sk-abcdefghijklmnop123456 — Bearer eyJhbGciOiJIUzI1NiJ9 non renouvelé',
+      );
+      return send(200, { ok: true, chaos: 'secret simulé injecté dans les logs' });
+    }
+
     if (req.method === 'POST' && url.pathname === '/chaos/reset') {
       state.workerAlive = true;
       state.queue = { pending: 0, failed: 0, processed: 0 };
