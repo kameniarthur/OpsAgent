@@ -7,25 +7,34 @@ export const metadata: Metadata = {
   description: "Le dashboard d'OpsAgent : comprendre, approuver, vérifier.",
 };
 
+const NAV = [
+  { href: '/', label: 'Runs' },
+  { href: '/approvals', label: 'Approbations' },
+  { href: '/tools', label: 'Outils MCP' },
+];
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr">
-      <body className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-        <header className="border-b border-slate-800 bg-[#14213a] text-white">
+      <body className="min-h-screen bg-ops-bg font-sans text-ops-text antialiased">
+        <header className="border-b border-ops-border bg-ops-surface">
           <div className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3">
-            <span className="text-lg font-semibold tracking-wide">OpsAgent</span>
-            <nav className="flex gap-4 text-sm text-slate-200">
-              <Link className="hover:underline" href="/">
-                Runs
-              </Link>
-              <Link className="hover:underline" href="/approvals">
-                Approbations
-              </Link>
-              <Link className="hover:underline" href="/tools">
-                Outils MCP
-              </Link>
+            <span className="flex items-center gap-2 font-mono text-lg font-bold tracking-wide">
+              <span className="ops-pulse inline-block h-2 w-2 rounded-full bg-ops-ok" aria-hidden="true" />
+              OpsAgent
+            </span>
+            <nav className="flex gap-4 text-sm">
+              {NAV.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="cursor-pointer text-ops-muted transition-colors duration-150 hover:text-ops-text"
+                >
+                  {item.label}
+                </Link>
+              ))}
             </nav>
-            <span className="ml-auto hidden text-xs italic text-slate-300 md:inline">
+            <span className="ml-auto hidden font-mono text-xs italic text-ops-muted md:inline">
               « L'humain décide. L'agent exécute. »
             </span>
           </div>
@@ -33,8 +42,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
 
-        <footer className="mx-auto max-w-5xl px-6 pb-6 text-xs text-slate-400">
-          lecture libre · écriture approuvée · publication validée
+        <footer className="mx-auto max-w-5xl px-6 pb-6">
+          <p className="border-t border-ops-border pt-4 font-mono text-xs tracking-wide text-ops-muted">
+            lecture libre <span className="text-ops-ok">·</span> écriture approuvée{' '}
+            <span className="text-ops-ok">·</span> publication validée
+          </p>
         </footer>
       </body>
     </html>

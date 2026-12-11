@@ -32,9 +32,13 @@ pnpm dev                    # demo-app (:3002) + agent-core (:3001) + dashboard 
 
 Ouvre **http://localhost:3000** — le dashboard :
 
-- **Runs** : chaque exécution, cliquable pour relire le déroulé
+- **Runs** : KPI en tête, table dense, chaque run cliquable pour relire le déroulé
 - **Approbations** : le centre de décision, **les preuves à côté du bouton** — c'est la règle v1.1 en plein écran
-- **Outils MCP** : ce que l'agent sait faire, avec permissions et timeouts
+- **Outils MCP** : ce que l'agent sait faire, permissions et timeouts, la frontière visible
+- **Détail du run** : la chronologie d'incident — résumé, trace en timeline, audit
+
+> **Design** : dark OLED data-dense, système de design généré par le skill **ui-ux-pro-max** (règle « Status Page / Incident Management »), figé dans `design-system/opsagent/MASTER.md`. Typographie Developer Mono (JetBrains Mono + IBM Plex Sans).
+> Le skill est installé **globalement** sur ce poste (`~/.opencode/skills/`, via `npm i -g ui-ux-pro-max-cli` puis `uipro init --ai opencode --global`) — réutilisable sur tous tes projets.
 
 Puis joue l'incident INC-1042 complet — du diagnostic à la correction approuvée :
 

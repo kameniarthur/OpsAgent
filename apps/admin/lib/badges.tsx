@@ -1,38 +1,60 @@
 export function PermissionBadge({ permission }: { permission: 'read' | 'write' }) {
-  const cls =
-    permission === 'write'
-      ? 'bg-red-100 text-red-800 border-red-200'
-      : 'bg-green-100 text-green-800 border-green-200';
-  const label = permission === 'write' ? 'ÉCRITURE' : 'LECTURE';
+  const isWrite = permission === 'write';
   return (
-    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${cls}`}>
-      {label}
+    <span
+      className={`inline-block whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
+        isWrite ? 'border-ops-err/50 text-ops-err' : 'border-ops-ok/40 text-ops-ok'
+      }`}
+    >
+      {isWrite ? 'Écriture' : 'Lecture'}
     </span>
   );
 }
 
+const STATUS_STYLE: Record<string, string> = {
+  pending: 'border-ops-warn/50 text-ops-warn',
+  approved: 'border-ops-accent/50 text-ops-accent',
+  executed: 'border-ops-ok/50 text-ops-ok',
+  completed: 'border-ops-ok/50 text-ops-ok',
+  running: 'border-ops-accent/50 text-ops-accent',
+  rejected: 'border-ops-border text-ops-muted',
+  expired: 'border-ops-border text-ops-muted',
+  failed: 'border-ops-err/50 text-ops-err',
+};
+
 export function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-800 border-amber-200',
-    approved: 'bg-blue-100 text-blue-800 border-blue-200',
-    executed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    rejected: 'bg-slate-200 text-slate-700 border-slate-300',
-    expired: 'bg-slate-100 text-slate-500 border-slate-200',
-    completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    running: 'bg-blue-100 text-blue-800 border-blue-200',
-    failed: 'bg-red-100 text-red-800 border-red-200',
-  };
+  const cls = STATUS_STYLE[status] ?? 'border-ops-border text-ops-muted';
   return (
-    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${map[status] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+    <span
+      className={`inline-block whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${cls}`}
+    >
       {status}
     </span>
   );
 }
 
-export function OkBadge({ ok }: { ok: boolean }) {
+/** Réussite/échec d'un appel tracé — jamais la couleur seule : le glyphe est doublé d'un libellé. */
+export function OkGlyph({ ok }: { ok: boolean }) {
   return (
-    <span className={`inline-block w-5 text-center font-bold ${ok ? 'text-emerald-600' : 'text-red-600'}`}>
+    <span className={`font-mono font-bold ${ok ? 'text-ops-ok' : 'text-ops-err'}`} aria-hidden="true">
       {ok ? '✓' : '✗'}
+    </span>
+  );
+}
+
+/** Le niveau remplace le « 87 % » décoratif (correction v1.1 n°5) — jamais un chiffre inventé. */
+export function ConfidenceBadge({ level }: { level: string }) {
+  const map: Record<string, { label: string; cls: string }> = {
+    high: { label: 'confiance élevée', cls: 'border-ops-ok/50 text-ops-ok' },
+    medium: { label: 'confiance moyenne', cls: 'border-ops-warn/50 text-ops-warn' },
+    low: { label: 'confiance faible', cls: 'border-ops-err/50 text-ops-err' },
+  };
+  const entry = map[level] ?? { label: `confiance ${level}`, cls: 'border-ops-border text-ops-muted' };
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${entry.cls}`}
+    >
+      {entry.label}
     </span>
   );
 }

@@ -1,10 +1,58 @@
+/* Design system OpsAgent — MASTER.md (ui-ux-pro-max, règle 166 × 81) :
+   Dark Mode (OLED) + Data-Dense Dashboard, pairing Developer Mono. */
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
-:root {
-  --ops-navy: #14213a;
-  --ops-accent: #4f8cd6;
+@theme {
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, 'Cascadia Mono', monospace;
+
+  --color-ops-bg: #0a0e27;
+  --color-ops-surface: #10152b;
+  --color-ops-surface2: #141b33;
+  --color-ops-border: #232c4d;
+  --color-ops-text: #e6eaf2;
+  --color-ops-muted: #8a94ad;
+  --color-ops-accent: #0080ff;
+  --color-ops-ok: #22c55e;
+  --color-ops-warn: #f59e0b;
+  --color-ops-err: #ef4444;
 }
 
 body {
   font-feature-settings: 'tnum';
+}
+
+/* OLED : focus visible, partout — jamais un focus deviné. */
+:focus-visible {
+  outline: 2px solid var(--color-ops-accent);
+  outline-offset: 2px;
+}
+
+/* Pulse temps réel — subtil, et coupé si l'utilisateur le demande. */
+@keyframes ops-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ops-pulse {
+  animation: ops-pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-pulse {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
