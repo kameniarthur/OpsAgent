@@ -24,8 +24,11 @@ pnpm install
 cp .env.example .env        # MODEL_PROVIDER=fake : scénario figé, reproductible hors ligne
 pnpm test                   # tous les tests verts sans aucun service externe
 pnpm evaluate               # 10 scénarios gold — 10/10 ou la CI refuse le merge
+docker compose up -d        # optionnel : Postgres+pgvector — runs rejouables (P3.5)
 pnpm dev                    # demo-app (:3002) + agent-core (:3001) + dashboard (:3000)
 ```
+
+> **Persistance** : `DATABASE_URL` présent → Postgres (migrations au démarrage, approbations durables, audit persistant — le run survit à un redémarrage du process, testcontainers le prouve en CI). Absent → mémoire, assumé et tracé dans le log.
 
 Ouvre **http://localhost:3000** — le dashboard :
 
@@ -79,7 +82,7 @@ OpsAgent/
 | **P2 — Incident MVP** | Diagnostic LLM structuré (fake/openai/anthropic), outils d'écriture (`restart_worker`, `clear_cache`), ApprovalService + audit + expiration, recherche de runbooks, routes d'approbation | ✅ ce dépôt |
 | P2.5 — Slack | Surcouche de démo : boutons Approuver/Refuser appelant les routes d'approbation | prochain |
 | **P3 — Évaluations** | 10 scénarios gold rejouables (`pnpm evaluate`), notés selon l'annexe C (cause 40, preuves 20, action 20, attente 20, seuil 80), invariants pass/fail séparés, branchées en CI | ✅ 10/10 en local |
-| P3.5 — Persistance | Drizzle + Postgres (compose) : runs rejouables, approbations et audit durables | en attente : **Docker Desktop à installer** |
+| **P3.5 — Persistance** | Drizzle + Postgres + compose : runs **rejouables** (diagnostic, trace, audit, approbations survivent au redémarrage), migrations committées, tests Testcontainers | ✅ |
 | **P3.6 — Dashboard** | Next.js 15 + Tailwind 4 : runs, détail complet (résumé + trace + audit), **centre d'approbation avec preuves à côté du bouton**, catalogue d'outils | ✅ |
 | P4 — Code Agent | sandbox Docker, worktrees, PR brouillon | |
 
