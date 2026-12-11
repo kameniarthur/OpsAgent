@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:demo": "pnpm --filter @opsagent/demo-app dev",
     "dev:core": "pnpm --filter @opsagent/agent-core dev",
+    "dev:admin": "pnpm --filter @opsagent/admin dev",
     "mcp": "pnpm --filter @opsagent/agent-core mcp",
     "evaluate": "pnpm --filter @opsagent/agent-core evaluate",
     "test": "pnpm -r --if-present test",
