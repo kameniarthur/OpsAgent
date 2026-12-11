@@ -1,0 +1,20 @@
+{
+  "name": "opsagent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Copilote d'agents MCP pour incidents & code. L'humain décide, l'agent exécute.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:demo": "pnpm --filter @opsagent/demo-app dev",
+    "dev:core": "pnpm --filter @opsagent/agent-core dev",
+    "mcp": "pnpm --filter @opsagent/agent-core mcp",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  }
+}

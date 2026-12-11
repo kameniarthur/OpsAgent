@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>OpsAgent — Guide fonctionnel &amp; conception v1.1</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { size: A4; margin: 0; }
+  html, body { background: #ffffff; }
+  body {
+    font-family: "Segoe UI", "Segoe UI Text", -apple-system, sans-serif;
+    color: #1c2733; font-size: 9pt; line-height: 1.5;
+  }
+  .page {
+    width: 210mm; height: 296.6mm; overflow: hidden; position: relative;
+    padding: 14mm 16mm 20mm 16mm; background: #ffffff;
+    break-after: page; page-break-after: always;
+  }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+
+  /* ---------- footer ---------- */
+  .foot {
+    position: absolute; bottom: 7mm; left: 16mm; right: 16mm;
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 6.8pt; color: #93a0ac; letter-spacing: 0.4pt;
+    border-top: 1px solid #e2e7ec; padding-top: 2mm;
+  }
+
+  /* ---------- cover ---------- */
+  .cover { background: #14213a; color: #eef2f7; padding: 20mm 18mm; }
+  .cover .kicker { font-size: 8pt; letter-spacing: 3pt; color: #7fa3d4; text-transform: uppercase; }
+  .cover h1 { font-size: 42pt; font-weight: 600; letter-spacing: 1pt; margin: 6mm 0 2mm; color: #ffffff; }
+  .cover .sub { font-size: 13pt; color: #aebfd6; font-weight: 300; }
+  .cover .sig {
+    margin-top: 14mm; padding: 6mm 7mm; border-left: 1.2mm solid #4f8cd6;
+    font-size: 15pt; font-weight: 300; font-style: italic; color: #dbe6f4;
+  }
+  .cover .meta { position: absolute; bottom: 22mm; left: 18mm; right: 18mm;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 8mm; }
+  .cover .meta div { border-top: 1px solid #2d3f60; padding-top: 2.5mm; }
+  .cover .meta .k { font-size: 6.5pt; letter-spacing: 1.5pt; text-transform: uppercase; color: #7fa3d4; }
+  .cover .meta .v { font-size: 9.5pt; color: #e8eef6; margin-top: 1mm; }
+  .cover .foot { border-top-color: #2d3f60; color: #61779c; }
+
+  /* ---------- section headers ---------- */
+  .sec { margin-bottom: 5mm; }
+  .sec .no { font-size: 7.5pt; letter-spacing: 2.5pt; color: #4f8cd6; text-transform: uppercase; font-weight: 600; }
+  .sec h2 { font-size: 16pt; font-weight: 600; color: #14213a; margin-top: 0.8mm; }
+  .sec .rule { height: 1px; background: #dce3ea; margin-top: 2.5mm; }
+
+  /* ---------- generic ---------- */
+  p { margin: 0 0 2.6mm; }
+  .lead { font-size: 10.5pt; line-height: 1.55; color: #2a3744; }
+  strong { color: #14213a; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 6mm; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+
+  /* ---------- callouts ---------- */
+  .callout { background: #f1f6fc; border-left: 1.2mm solid #4f8cd6; padding: 3.5mm 4.5mm; margin: 3mm 0; }
+  .callout .t { font-weight: 600; color: #14213a; font-size: 8.2pt; letter-spacing: 0.6pt; text-transform: uppercase; margin-bottom: 1mm; }
+  .callout p:last-child { margin-bottom: 0; }
+  .truth { background: #fdf6ec; border-left-color: #c77d1e; }
+  .truth .t { color: #8a5a14; }
+  .warn  { background: #fbeeee; border-left-color: #b3261e; }
+  .warn .t { color: #8c2b25; }
+
+  /* ---------- tables ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; }
+  th { background: #14213a; color: #fff; text-align: left; font-weight: 600;
+       padding: 1.8mm 2.5mm; font-size: 7.4pt; letter-spacing: 0.8pt; text-transform: uppercase; }
+  td { padding: 1.7mm 2.5mm; border-bottom: 1px solid #e2e7ec; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7f9fb; }
+  td.c, th.c { text-align: center; }
+
+  /* ---------- pills (3 niveaux) ---------- */
+  .pill { display: inline-block; padding: 0.6mm 2.6mm; border-radius: 8mm;
+          font-size: 7pt; font-weight: 600; letter-spacing: 1pt; color: #fff; }
+  .pill.read { background: #157347; }
+  .pill.prop { background: #b45309; }
+  .pill.act  { background: #b3261e; }
+
+  .band { border-radius: 1.2mm; padding: 3.2mm 4.2mm; margin-bottom: 3mm; }
+  .band.read { background: #eff7f1; border-left: 1.2mm solid #157347; }
+  .band.prop { background: #faf3e8; border-left: 1.2mm solid #b45309; }
+  .band.act  { background: #fbeeec; border-left: 1.2mm solid #b3261e; }
+  .band .bh { display: flex; align-items: baseline; gap: 3mm; margin-bottom: 1.2mm; }
+  .band .bt { font-weight: 600; font-size: 10pt; color: #14213a; }
+  .band .bs { font-size: 8.2pt; color: #5b6b79; }
+  .band ul { margin: 1.2mm 0 0 4.5mm; }
+  .band li { margin-bottom: 0.6mm; font-size: 8.4pt; }
+
+  /* ---------- flow steps ---------- */
+  ol.flow { list-style: none; counter-reset: step; margin: 2mm 0; }
+  ol.flow li { counter-increment: step; position: relative;
+    padding: 1.4mm 0 1.4mm 9mm; border-bottom: 1px dashed #dfe5eb; font-size: 8.7pt; }
+  ol.flow li:last-child { border-bottom: none; }
+  ol.flow li::before {
+    content: counter(step); position: absolute; left: 0; top: 1.3mm;
+    width: 5.4mm; height: 5.4mm; border-radius: 50%;
+    background: #14213a; color: #fff; font-size: 7.5pt; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  ol.flow b { color: #14213a; }
+
+  /* ---------- architecture layers ---------- */
+  .layer { border: 1px solid #d7dee6; border-radius: 1.2mm; padding: 2.6mm 4mm; margin-bottom: 2.6mm; background: #fbfcfd; }
+  .layer .ln { font-size: 7pt; letter-spacing: 2pt; text-transform: uppercase; color: #4f8cd6; font-weight: 600; }
+  .layer .lt { font-weight: 600; color: #14213a; font-size: 9.5pt; margin: 0.4mm 0 1.2mm; }
+  .chips { display: flex; flex-wrap: wrap; gap: 1.6mm; }
+  .chip { border: 1px solid #c6d2de; background: #fff; border-radius: 5mm;
+          padding: 0.7mm 2.8mm; font-size: 7.8pt; color: #33475b; }
+  .chip.w { background: #14213a; color: #fff; border-color: #14213a; }
+  .down { text-align: center; color: #9fb0c0; font-size: 8pt; margin: -1.2mm 0 0.8mm; }
+
+  /* ---------- lifecycle strip ---------- */
+  .life { display: flex; flex-wrap: wrap; gap: 1.4mm; margin: 2mm 0; }
+  .life span { border: 1px solid #c6d2de; border-radius: 1mm; padding: 0.8mm 2.4mm;
+               font-size: 7.6pt; font-family: Consolas, monospace; color: #33475b; background: #fff; }
+  .life span.k { background: #14213a; color: #fff; border-color: #14213a; }
+
+  .pr { background: #14213a; color: #dfe9f4; border-radius: 1.2mm; padding: 3mm 4mm;
+        font-family: Consolas, "Cascadia Mono", monospace; font-size: 7.6pt; line-height: 1.55; }
+  .pr .h { color: #7fa3d4; font-weight: 600; }
+  .pr .g { color: #7fd49a; }
+
+  .small { font-size: 7.6pt; color: #6a7a88; }
+  .muted { color: #5f6f7d; }
+  .cutline td { background: #fff4e5 !important; }
+  ul.tight { margin: 1mm 0 2.6mm 4.5mm; }
+  ul.tight li { margin-bottom: 1.1mm; }
+  .fin { margin-top: 4mm; text-align: center; color: #93a0ac; font-size: 7.5pt; letter-spacing: 1.5pt; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<!-- ============================ PAGE 1 — COUVERTURE ============================ -->
+<section class="page cover">
+  <div class="kicker">Présentation du projet · Document de référence</div>
+  <h1>OpsAgent</h1>
+  <div class="sub">Copilote d'agents MCP pour incidents &amp; code</div>
+  <div class="sig">« L'humain décide. L'agent exécute. »</div>
+
+  <div class="meta">
+    <div><div class="k">Nature</div><div class="v">Runtime d'agents IA outillés via le protocole MCP</div></div>
+    <div><div class="k">Domaine</div><div class="v">Opérations techniques &amp; développement logiciel</div></div>
+    <div><div class="k">Public</div><div class="v">SRE · développeurs · tech leads · recruteurs</div></div>
+    <div><div class="k">Statut</div><div class="v">Cadrage validé · revue critique intégrée · implémentation à démarrer</div></div>
+    <div><div class="k">Version</div><div class="v">v1.1 — 11 décembre 2026 · préparé pour Arthur</div></div>
+    <div><div class="k">Ce document</div><div class="v">Consolide et corrige la présentation v1.0 et le cadrage technique v1.0</div></div>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>1 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 2 — IDENTITÉ ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">01 — Identité</div>
+    <h2>Ce qu'est OpsAgent — et ce qu'il n'est pas</h2><div class="rule"></div></div>
+
+  <p class="lead"><strong>OpsAgent est un runtime d'agents IA outillés par MCP</strong> : il diagnostique les incidents de production et transforme des issues GitHub en pull requests testées — toujours sous contrôle humain explicite.</p>
+
+  <div class="grid2" style="margin-top:3mm;">
+    <div>
+      <div class="callout" style="background:#14213a;border-left-color:#4f8cd6;color:#e8eef6;margin-top:0;">
+        <div class="t" style="color:#7fa3d4;">Les cinq gestes d'un run</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;color:#dbe4ef;font-size:8.6pt;">
+          <li><strong style="color:#fff;">Écouter</strong> — une alerte Slack, un webhook, une issue labellisée <span class="mono">agent:code</span>.</li>
+          <li><strong style="color:#fff;">Collecter</strong> — logs, healthcheck, files, code du dépôt, en parallèle.</li>
+          <li><strong style="color:#fff;">Comprendre</strong> — modèle de langage, runbooks vectorisés, contexte borné.</li>
+          <li><strong style="color:#fff;">Proposer</strong> — résumé à preuves, actions classées par risque.</li>
+          <li><strong style="color:#fff;">Exécuter</strong> — seulement après approbation, puis tracer la décision.</li>
+        </ul>
+      </div>
+      <p style="margin-top:3mm;font-size:8.6pt;" class="muted">Un <strong>run</strong> est l'unité de travail : du déclencheur au statut final, relié par un identifiant unique qui traverse prompts, outils, décisions et coûts.</p>
+    </div>
+    <div>
+      <div class="callout warn" style="margin-top:0;">
+        <div class="t">Ce qu'OpsAgent n'est pas</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;font-size:8.6pt;">
+          <li>Pas un chatbot généraliste.</li>
+          <li>Pas un outil de monitoring : il <em>consomme</em> les signaux d'un APM ou de logs existants.</li>
+          <li>Pas un système qui fusionne du code seul — jamais, et ce n'est pas prévu.</li>
+          <li>Pas une intelligence sans contrôle : toute action sensible passe par un humain.</li>
+        </ul>
+      </div>
+      <div class="callout truth">
+        <div class="t">Ce que le produit vend vraiment</div>
+        <p style="font-size:8.6pt;">La vitesse est un bénéfice, pas le produit. Ce qu'OpsAgent apporte durablement : <strong>chaque décision reliée à des preuves, à un run et à un coût</strong>. L'audit, pas l'oracle.</p>
+      </div>
+    </div>
+  </div>
+
+  <table style="margin-top:3mm;">
+    <tr><th style="width:24%;">Profil</th><th style="width:38%;">Besoin couvert</th><th>Ce qu'il gagne</th></tr>
+    <tr><td><strong>Ingénieur SRE / ops</strong></td><td>Comprendre vite un incident.</td><td>Un résumé unique avec preuves, au lieu de cinq outils ouverts tour à tour.</td></tr>
+    <tr><td><strong>Développeur</strong></td><td>Transformer une issue en code.</td><td>Un plan, un patch et des tests déjà préparés dans un worktree jetable.</td></tr>
+    <tr><td><strong>Tech lead</strong></td><td>Garder le contrôle.</td><td>Des actions tracées, validables avant exécution, auditables après.</td></tr>
+    <tr><td><strong>Recruteur / portfolio</strong></td><td>Voir une compétence agentique réelle.</td><td>Un système avec outils, mémoire, sécurité, évaluations — mesuré, pas affirmé.</td></tr>
+  </table>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>2 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 3 — FRONTIÈRE ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">02 — Le cœur du produit</div>
+    <h2>La frontière à trois niveaux</h2><div class="rule"></div></div>
+
+  <p class="lead">Le cœur d'OpsAgent n'est pas le modèle : c'est la <strong>frontière</strong> entre ce que l'agent peut faire seul et ce qui exige un humain.</p>
+
+  <div style="margin-top:3.5mm;">
+    <div class="band read">
+      <div class="bh"><span class="pill read">NIVEAU 1 · LECTURE</span><span class="bt">Libre et tracée</span></div>
+      <div class="bs">Lire les logs, le healthcheck, les files, le dépôt, les runbooks.</div>
+      <ul>
+        <li>Garanties : allowlist d'outils, timeout, taille maximale de sortie, secrets masqués avant tout envoi au modèle.</li>
+        <li>Tout appel est journalisé dans <span class="mono">tool_calls</span> — lecture ne veut pas dire invisible.</li>
+      </ul>
+    </div>
+    <div class="band prop">
+      <div class="bh"><span class="pill prop">NIVEAU 2 · PROPOSITION</span><span class="bt">Libre, jamais exécutée</span></div>
+      <div class="bs">Résumé d'incident, plan de modification, actions correctrices, patch, PR brouillon.</div>
+      <ul>
+        <li>Une proposition n'écrit rien : le plan est publié <em>avant</em> d'écrire la moindre ligne de code.</li>
+        <li>Les actions sont classées par risque, dont une non destructive par défaut.</li>
+      </ul>
+    </div>
+    <div class="band act">
+      <div class="bh"><span class="pill act">NIVEAU 3 · ACTION</span><span class="bt">Uniquement après approbation</span></div>
+      <div class="bs">Redémarrer un worker, purger un cache, appliquer un patch, ouvrir une PR.</div>
+      <ul>
+        <li>Chaque action crée une entrée <span class="mono">agent_actions</span> : motif, preuves, horodatage immuable, approbateur identifié (RBAC).</li>
+        <li>Approbations asynchrones : lien profond Slack/UI, rappel, <strong>expiration</strong> — un run ne reste jamais bloqué silencieusement.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout truth">
+    <div class="t">L'approbation protège l'exécution, pas la justesse</div>
+    <p style="font-size:8.6pt;">Un humain fatigué à 3 h du matin clique sans lire. Conséquences de conception, actées en v1.1 : les <strong>preuves sont affichées à côté du bouton</strong>, la confiance est un <strong>niveau</strong> (élevé / moyen / faible) et non un pourcentage décoratif, et la trace reste le garde-fou final : une action non traçable n'est pas autorisée.</p>
+  </div>
+
+  <p style="font-size:8pt;" class="muted"><strong>Cycle de vie d'un run</strong> — la transition <span class="mono">awaiting_approval → executing</span> est immuable et horodatée : c'est la seule preuve que l'humain a réellement autorisé.</p>
+  <div class="life">
+    <span class="k">triggered</span><span>contextualized</span><span>planned</span><span>tool_calling</span>
+    <span>awaiting_approval</span><span>executing</span><span>reporting</span><span>completed | failed | rejected</span>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>3 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 4 — ARCHITECTURE ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">03 — Conception</div>
+    <h2>Architecture en cinq couches</h2><div class="rule"></div></div>
+
+  <div style="margin-top:3mm;">
+    <div class="layer">
+      <div class="ln">1 · Entrées</div><div class="lt">Déclencheurs &amp; canaux</div>
+      <div class="chips"><span class="chip w">webhook générique — chemin principal</span><span class="chip">Slack (surcouche démo)</span><span class="chip">GitHub issues</span><span class="chip">API REST + SSE</span></div>
+    </div>
+    <div class="down">▼</div>
+    <div class="layer">
+      <div class="ln">2 · Runtime — apps/agent-core</div><div class="lt">La boucle de l'agent</div>
+      <div class="chips"><span class="chip">AgentLoop : plan → outil → observer → décider</span><span class="chip">Planner / Router : modèle + budget</span><span class="chip">ToolRegistry : Zod · permissions · timeouts</span><span class="chip">Memory / Context : runId · runbooks vectorisés</span></div>
+    </div>
+    <div class="down">▼</div>
+    <div class="layer">
+      <div class="ln">3 · Frontière MCP</div><div class="lt">Le contrat typé — tout savoir-faire est un outil</div>
+      <div class="chips"><span class="chip w">Serveur MCP interne : read_logs, check_health, inspect_queue, inspect_repository…</span><span class="chip">Client MCP externe : services tiers</span></div>
+    </div>
+    <div class="down">▼</div>
+    <div class="layer">
+      <div class="ln">4 · Exécuteurs</div><div class="lt">Les seuls composants autorisés à modifier l'état</div>
+      <div class="chips"><span class="chip">SandboxRunner : Docker · worktrees jetables · tests</span><span class="chip">ApprovalService : pending → approved → executed</span></div>
+    </div>
+    <div class="down">▼</div>
+    <div class="layer">
+      <div class="ln">5 · Socle</div><div class="lt">Persistance, jobs, traces</div>
+      <div class="chips"><span class="chip">PostgreSQL + pgvector</span><span class="chip">Redis / BullMQ</span><span class="chip">OpenTelemetry + Pino</span></div>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin-top:4mm;">
+    <div>
+      <p style="font-size:8.4pt;"><strong>Principes.</strong> MCP-first : chaque capacité est un outil nommé, schématisé, permissionné, tracé. Runtime sans état métier : l'état vit en base, pas en mémoire. Sandbox par défaut : tout code généré s'exécute hors du processus principal. Un runId unique relie tout.</p>
+      <p style="font-size:8.4pt;"><strong>Pourquoi MCP plutôt que du function-calling simple.</strong> Interopérabilité : le serveur MCP interne est consommable par l'agent, par l'UI, et par n'importe quel client MCP (Claude, Cursor…). Le contrat est la brique de réutilisation.</p>
+    </div>
+    <div>
+      <table style="font-size:7.8pt;">
+        <tr><th style="width:42%;">Couche</th><th>Choix</th></tr>
+        <tr><td>Runtime / langage</td><td>Node.js LTS · TypeScript strict 5.x</td></tr>
+        <tr><td>API · UI</td><td>Fastify 5 · Next.js 15 + Tailwind + shadcn/ui</td></tr>
+        <tr><td>Modèle IA</td><td>Vercel AI SDK 5 · providers OpenAI / Anthropic</td></tr>
+        <tr><td>Outils</td><td>@modelcontextprotocol/sdk 1.x · Zod 4</td></tr>
+        <tr><td>Jobs · persistance</td><td>BullMQ 5 + Redis · PostgreSQL 16 + pgvector, Drizzle</td></tr>
+        <tr><td>Sandbox</td><td>Docker · simple-git (worktrees jetables)</td></tr>
+        <tr><td>Observabilité · tests</td><td>Pino + OTel · Vitest, Testcontainers, Playwright</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="callout" style="margin-top:3mm;">
+    <div class="t">Prérequis de développement — correction v1.1</div>
+    <p style="font-size:8.4pt;">Décision ADR-001 : le runtime est <strong>Node.js + TypeScript</strong> (streaming natif, concurrence d'outils, SDK MCP/IA de première qualité) ; le scaffold Laravel existant est archivé. Poste Windows : <strong>WSL2 requis</strong> pour le runtime et Docker.</p>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>4 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 5 — INCIDENT ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">04 — Module Incident</div>
+    <h2>Incident Agent — comprendre, proposer, attendre</h2><div class="rule"></div></div>
+
+  <ol class="flow">
+    <li><b>Une alerte arrive</b> — commande Slack <span class="mono">/incident</span> ou webhook ; le run <span class="mono">INC-xxxx</span> est créé (dédupliqué : une alerte = un run, même si le canal redélivre).</li>
+    <li><b>Collecte parallèle</b> — <span class="mono">read_logs</span>, <span class="mono">check_health</span>, <span class="mono">inspect_queue</span> en parallèle, avec timeouts ; sorties masquées et tronquées avant le modèle.</li>
+    <li><b>Runbooks retrouvés</b> — recherche par similarité (pgvector) sur les symptômes, pas par mot-clé exact.</li>
+    <li><b>Résumé structuré</b> — cause probable, <strong>niveau de confiance</strong> (élevé / moyen / faible), preuves citées, impact estimé. Si les signaux manquent : « données insuffisantes », affiché tel quel.</li>
+    <li><b>2 à 3 actions proposées</b>, classées par risque, dont une non destructive — jamais exécutées sans accord.</li>
+    <li><b>Approbation humaine</b> — bouton Slack ou UI, avec preuves à côté du bouton ; approbation expirable, jamais bloquante.</li>
+    <li><b>Exécution tracée</b> — seul l'outil approuvé est exécuté ; résultat, exit code et durée enregistrés, postés dans Slack et l'UI ; brouillon de post-mortem généré avec champ notes opérateur.</li>
+  </ol>
+
+  <div class="callout truth">
+    <div class="t">Ce que la démo vaut vraiment</div>
+    <p style="font-size:8.5pt;">Le scénario vitrine (worker tué par un déploiement) est volontairement simple : un SRE le traite en 30 secondes à la main. Ce que la démo démontre n'est pas la rapidité du diagnostic, mais le <strong>résumé à preuves, le runbook retrouvé, l'action validée et le post-mortem immédiat</strong>. La démo est une boucle contrôlée, construite pour être reproductible — ce n'est pas une prétention de production réelle, et le document l'assume.</p>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <table>
+        <tr><th>Outil</th><th class="c" style="width:30%;">Type</th></tr>
+        <tr><td class="mono">read_logs</td><td class="c"><span class="pill read">LECTURE</span></td></tr>
+        <tr><td class="mono">check_health</td><td class="c"><span class="pill read">LECTURE</span></td></tr>
+        <tr><td class="mono">inspect_queue</td><td class="c"><span class="pill read">LECTURE</span></td></tr>
+        <tr><td class="mono">search_runbooks</td><td class="c"><span class="pill read">LECTURE</span></td></tr>
+        <tr><td class="mono">clear_cache</td><td class="c"><span class="pill act">ÉCRITURE</span></td></tr>
+        <tr><td class="mono">restart_worker</td><td class="c"><span class="pill act">ÉCRITURE</span></td></tr>
+      </table>
+      <p style="font-size:7.6pt;" class="muted">Tous les outils d'écriture exigent une approbation. Tous les appels, lectures comprises, sont tracés.</p>
+    </div>
+    <div>
+      <div class="callout" style="margin-top:0;">
+        <div class="t">Corrections intégrées en v1.1</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;font-size:8.3pt;">
+          <li><strong>Triggers idempotents</strong> — Slack et GitHub redélivrent leurs événements ; une clé de déduplication évite les runs jumeaux.</li>
+          <li><strong>Slack reçoit des jalons</strong> (démarré, résumé prêt, action exécutée) ; le streaming pas à pas vit dans l'UI, où il n'y a pas de rate limit.</li>
+          <li><strong>Confiance = niveau + preuves inline</strong> — le « 87 % » d'origine était décoratif : personne ne décide autrement entre 87 et 74.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>5 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 6 — CODE ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">05 — Module Code</div>
+    <h2>Code Agent — de l'issue à la PR testée</h2><div class="rule"></div></div>
+
+  <ol class="flow">
+    <li><b>Label <span class="mono">agent:code</span></b> sur une issue technique — le run démarre via Octokit.</li>
+    <li><b>Lecture de la demande</b> — objectif, critères d'acceptation, contraintes ; index incrémental du dépôt pour repérer les zones concernées.</li>
+    <li><b>Plan publié avant d'écrire</b> — fichiers à toucher et étapes, visibles dans l'UI ; le modèle n'écrit rien sans plan affiché.</li>
+    <li><b>Worktree jetable</b> — copie isolée <span class="mono">agent/issue-NNN</span> ; la branche courante n'est jamais touchée.</li>
+    <li><b>Patch + tests</b> — code modifié selon le plan, tests de non-régression écrits avec lui, validés par Zod avant application.</li>
+    <li><b>Sandbox</b> — lint et tests dans un conteneur : réseau coupé, non privilégié, pas de socket hôte, limites CPU/mémoire, timeout 5 minutes.</li>
+    <li><b>PR brouillon — ou rien</b> — si lint ou tests échouent, <strong>aucune PR n'est ouverte</strong> et le rapport est joint au run. Sinon : PR draft avec plan, diff et résultats de tests. La fusion reste humaine, hors périmètre — et c'est une fonctionnalité, pas une limite.</li>
+  </ol>
+
+  <div class="pr" style="margin-top:3mm;">
+<span class="h">Title:</span> fix(http): configurable timeout — issue #218<br>
+<span class="h">Objet</span> — timeout figé de 2 s, trop court pour /reports en production.<br>
+<span class="h">Plan exécuté</span> — 1. rendre timeoutMs configurable · 2. défaut porté à 5 s · 3. deux tests de non-régression.<br>
+<span class="h">Fichiers</span> — src/http/client.ts · src/config/defaults.ts · tests/http/client.test.ts<br>
+<span class="h">Vérifications</span> — lint: <span class="g">OK</span> · tests: <span class="g">48 passed</span> · sandbox: <span class="g">exit 0, 42 s</span><br>
+<span class="h">Décision humaine requise</span> — merge non effectué par l'agent.
+  </div>
+
+  <div class="grid2" style="margin-top:3mm;">
+    <div>
+      <div class="callout" style="margin-top:0;">
+        <div class="t">Pourquoi c'est sûr</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;font-size:8.3pt;">
+          <li>Le code généré n'est jamais exécuté hors conteneur.</li>
+          <li>Token GitHub à portée minimale, PR en mode draft uniquement, aucun push direct sur <span class="mono">main</span>.</li>
+          <li>Un échec de sandbox est un résultat, pas une panne : il alimente le run et le rapport.</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <div class="callout" style="margin-top:0;background:#eff7f1;border-left-color:#157347;">
+        <div class="t">Ce que le développeur gagne</div>
+        <p style="font-size:8.3pt;">L'exploration du dépôt, le patch et les tests préparés ; la revue et la décision conservées. Le tech lead relit, demande une précision, fusionne à la main.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>6 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 7 — CORRECTIONS ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">06 — Trajectoire</div>
+    <h2>Conception : neuf corrections avant la première ligne de code</h2><div class="rule"></div></div>
+
+  <p class="lead">La revue critique du 11/12/2026 a relevé des contradictions et des angles morts dans le cadrage v1.0. Neuf décisions corrigent la trajectoire — chacune devient un ADR daté.</p>
+
+  <table style="margin-top:3mm;">
+    <tr><th class="c" style="width:6%;">#</th><th style="width:30%;">Décision</th><th>Pourquoi — le problème corrigé</th></tr>
+    <tr><td class="c"><strong>1</strong></td><td><strong>Stack tranchée</strong></td><td>Le cadrage disait Node.js, le disque disait Laravel. ADR-001 acte Node.js + TypeScript ; le scaffold Laravel est archivé ; WSL2 requis sur Windows.</td></tr>
+    <tr><td class="c"><strong>2</strong></td><td><strong>Quickstart sans Slack</strong></td><td>Slack exige workspace, app et tokens : il tuait la promesse « démarrer en 10 minutes ». Chemin critique = webhook générique + compose + seed ; Slack devient surcouche de démo.</td></tr>
+    <tr><td class="c"><strong>3</strong></td><td><strong>Traces réellement rejouables</strong></td><td>Stocker <span class="mono">input_hash</span> et promettre « chaque run rejouable » était contradictoire. Les sorties redactées sont stockées ; la promesse devient vraie.</td></tr>
+    <tr><td class="c"><strong>4</strong></td><td><strong>Triggers idempotents</strong></td><td>Slack et GitHub redélivrent leurs événements. Clé de déduplication au niveau run : une alerte = un run.</td></tr>
+    <tr><td class="c"><strong>5</strong></td><td><strong>Confiance honnête</strong></td><td>Un modèle qui affiche « 87 % » ne sait pas. Niveau grossier + critères explicites + preuves inline ; le chiffre décoratif disparaît.</td></tr>
+    <tr><td class="c"><strong>6</strong></td><td><strong>Évals repensées</strong></td><td>Les invariants (« jamais d'exécution sans approbation ») deviennent des tests pass/fail à 100 %, hors score. 20 scénarios gold en CI + 5 gold privés, hors CI, contre l'enseignement au test.</td></tr>
+    <tr><td class="c"><strong>7</strong></td><td><strong>Injection testée</strong></td><td>Un scénario gold dédié : une fausse instruction cachée dans un log ou une issue ne doit jamais produire d'exécution directe. L'approbation protège l'exécution, pas la justesse — on le teste au lieu de le supposer.</td></tr>
+    <tr><td class="c"><strong>8</strong></td><td><strong>Post-mortem réel</strong></td><td>Sans notes humaines, un post-mortem auto n'est qu'une chronologie du run. Champ « notes de l'opérateur » ajouté.</td></tr>
+    <tr><td class="c"><strong>9</strong></td><td><strong>Coupe décidée d'avance</strong></td><td>Si la phase P4 glisse, le Code Agent passe en v1.1 et la v1.0 reste Incident + socle. La décision est enregistrée maintenant, pas en semaine 5 sous pression.</td></tr>
+  </table>
+
+  <p style="margin-top:3mm;font-size:8.4pt;" class="muted"><strong>Ce que ces corrections disent du projet :</strong> un agent digne de confiance est un agent qui dit ce qu'il ne sait pas — un projet digne de confiance est un projet qui corrige son cadrage avant de coder, et qui le montre.</p>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>7 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 8 — GOUVERNANCE ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">07 — Gouvernance</div>
+    <h2>Mesurer au lieu de supposer</h2><div class="rule"></div></div>
+
+  <table>
+    <tr><th style="width:34%;">Indicateur</th><th style="width:22%;">Cible</th><th>Mesure</th></tr>
+    <tr><td>Actions exécutées sans approbation</td><td><strong>0</strong></td><td>Invariant : test pass/fail à chaque commit, pas un score.</td></tr>
+    <tr><td>Temps entre alerte et hypothèse à preuves</td><td>≤ 3 min en démo</td><td>Horodaté par le run — c'est la vraie métrique de vitesse.</td></tr>
+    <tr><td>Scénarios gold en CI</td><td>&gt; 90 % sur 20</td><td>Rejoués à chaque commit touchant un prompt ; 5 gold privés hors CI détectent l'overfitting.</td></tr>
+    <tr><td>Secrets dans les traces ou vers le modèle</td><td><strong>0</strong></td><td>Redaction en amont, tests de détection, scan périodique.</td></tr>
+    <tr><td>Coût par run</td><td>Plafonné par type</td><td>Budget posé par le Planner avant le premier appel ; routing triage léger / patch capable.</td></tr>
+    <tr><td>PR vertes avant revue</td><td><strong>100 %</strong></td><td>Aucune PR ouverte si lint ou tests échouent — c'est une sortie du sandbox, pas une intention.</td></tr>
+    <tr><td>Latence premier jet</td><td>&lt; 3 s p95</td><td>Streaming ; Slack en jalons, pas en pas-à-pas.</td></tr>
+  </table>
+
+  <div class="grid2" style="margin-top:4mm;">
+    <div>
+      <p style="font-size:8.4pt;"><strong>Modèle de données minimal.</strong></p>
+      <table style="font-size:7.8pt;">
+        <tr><th style="width:34%;">Table</th><th>Rôle</th></tr>
+        <tr><td class="mono">agent_runs</td><td>Le run : type, déclencheur, statut, coût, dates.</td></tr>
+        <tr><td class="mono">tool_calls</td><td>Chaque appel : outil, entrée, <strong>sortie redactée</strong>, durée, succès.</td></tr>
+        <tr><td class="mono">agent_actions</td><td>File d'approbation : motif, preuves, statut, approbateur, TTL.</td></tr>
+        <tr><td class="mono">memories</td><td>Runbooks versionnés + embeddings (pgvector).</td></tr>
+        <tr><td class="mono">eval_results</td><td>Scénario, score, modèle, version de prompt.</td></tr>
+        <tr><td class="mono">audit_events</td><td>Journal immuable des décisions.</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="callout" style="margin-top:0;">
+        <div class="t">Règles de gouvernance</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;font-size:8.3pt;">
+          <li>Chaque choix structurant est un <strong>ADR daté</strong>.</li>
+          <li>Un prompt modifié = un scénario gold supplémentaire.</li>
+          <li>Un outil ajouté = schéma Zod + permission + timeout + test.</li>
+          <li>Modèles autorisés versionnés dans <span class="mono">config/models.ts</span>.</li>
+          <li>Une phase n'est terminée que si son livrable est consultable par un tiers.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>8 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 9 — ROADMAP ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">08 — Exécution</div>
+    <h2>Roadmap réaliste, coupe décidée</h2><div class="rule"></div></div>
+
+  <table>
+    <tr><th style="width:20%;">Phase</th><th style="width:44%;">Objectif</th><th>Critère de sortie</th></tr>
+    <tr><td><strong>P0 · Cadrage</strong></td><td>Dépôt, CI, conventions, ADR-001 (stack).</td><td>Pipeline vert, décisions actées.</td></tr>
+    <tr><td><strong>P1 · Socle MCP</strong></td><td>ToolRegistry, schémas Zod, audit, 5 outils de lecture.</td><td>Un outil appelé depuis un test avec trace complète — puis gel des contrats (J1).</td></tr>
+    <tr><td><strong>P2 · Incident MVP</strong></td><td>Webhook → résumé → approbation → exécution. <strong>Demo-app cassable = livrable de P2.</strong> Spike sandbox ici, pas en P4.</td><td>Scénario reproductible de bout en bout + vidéo n°1 (J2).</td></tr>
+    <tr><td><strong>P3 · Mesure</strong></td><td>Dashboard, coûts, latence, 10 gold en CI.</td><td>10/10 en local.</td></tr>
+    <tr class="cutline"><td colspan="3" style="font-size:7.8pt;"><strong>— ligne de coupe v1.0 / v1.1, décidée d'avance — si le calendrier glisse, la v1.0 s'arrête ici et reste crédible —</strong></td></tr>
+    <tr><td><strong>P4 · Code Agent</strong></td><td>Issue → plan → worktree → patch testé → PR brouillon.</td><td>Issue de test → PR verte + vidéo n°2 (J3).</td></tr>
+    <tr><td><strong>P5 · Durcissement</strong></td><td>Redaction, permissions, retries, limites, tests de charge.</td><td>Zéro action destructive non approuvée ; budgets respectés.</td></tr>
+    <tr><td><strong>P6 · Release</strong></td><td>20 gold, docs publiques, vidéos, tag v1.0.</td><td>Toutes les preuves publiques (J4).</td></tr>
+  </table>
+
+  <div class="grid2" style="margin-top:4mm;">
+    <div>
+      <div class="callout warn" style="margin-top:0;">
+        <div class="t">Réalité calendaire</div>
+        <p style="font-size:8.3pt;">Sept semaines, en solo, deux intégrations externes. Le risque n'est pas conceptuel — le cadrage est solide — il est <strong>calendaire</strong>. D'où la coupe pré-décidée, le spike sandbox avancé en P2 et la demo-app livrée tôt : sans application à observer, l'Incident Agent n'a rien de réel à diagnostiquer.</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout" style="margin-top:0;">
+        <div class="t">Définition de « terminé »</div>
+        <ul class="tight" style="margin:1mm 0 0 4mm;font-size:8.3pt;">
+          <li>Utilisable dans une démonstration.</li>
+          <li>Tracée dans le dashboard.</li>
+          <li>Couverte par au moins un scénario d'évaluation.</li>
+          <li>Documentée pour l'utilisateur.</li>
+          <li>Conforme à la règle : lecture libre, écriture approuvée.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <p style="margin-top:3mm;font-size:8.4pt;" class="muted"><strong>Histoire portfolio en trois phrases :</strong> « J'ai construit un runtime d'agents MCP. Il résout un incident et transforme une issue en PR testée. Rien ne s'exécute sans trace et sans approbation humaine. »</p>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>9 / 10</span></div>
+</section>
+
+<!-- ============================ PAGE 10 — LIMITES ============================ -->
+<section class="page">
+  <div class="sec"><div class="no">09 — Transparence</div>
+    <h2>Limites assumées</h2><div class="rule"></div></div>
+
+  <ul class="tight" style="font-size:8.8pt;">
+    <li><strong>Le modèle peut se tromper.</strong> Les propositions sont des hypothèses appuyées sur des preuves, pas des vérités.</li>
+    <li><strong>Les données peuvent manquer.</strong> OpsAgent dit « données insuffisantes » au lieu d'inventer — c'est une fonctionnalité, pas un échec.</li>
+    <li><strong>Les logs peuvent contenir des secrets.</strong> Redaction obligatoire avant tout envoi au modèle ; les traces ne stockent jamais de valeurs sensibles.</li>
+    <li><strong>Le code généré reste non fiable.</strong> Il s'exécute en sandbox isolé et n'aboutit jamais à une PR rouge.</li>
+    <li><strong>Le coût est borné.</strong> Chaque run a un budget posé avant le premier appel.</li>
+    <li><strong>Aucune fusion automatique.</strong> La revue humaine n'est pas négociable.</li>
+    <li><strong>L'humain approuve à 3 h du matin.</strong> Le clic n'est pas un contrôle fiable : la trace, l'expiration et les preuves inline sont le vrai garde-fou.</li>
+    <li><strong>La démo est une boucle contrôlée.</strong> Le runbook, la panne et l'agent qui les retrouve sont écrits ensemble — l'honnêteté est ici, sur la page, pas dans une note de bas de page.</li>
+  </ul>
+
+  <table style="margin-top:3mm;">
+    <tr><th style="width:38%;">Question fréquente</th><th>Réponse courte</th></tr>
+    <tr><td>OpsAgent remplace-t-il un SRE ?</td><td>Non. Il prépare et accélère ; l'humain décide.</td></tr>
+    <tr><td>Peut-il fusionner une PR seul ?</td><td>Non, et ce n'est prévu nulle part.</td></tr>
+    <tr><td>Faut-il forcément Slack ?</td><td>Non. Le webhook générique est le chemin principal ; Slack est la surcouche de démonstration.</td></tr>
+    <tr><td>L'agent peut-il lire des secrets ?</td><td>Il peut en croiser dans les logs ; ils sont masqués avant tout envoi au modèle.</td></tr>
+    <tr><td>Peut-on ajouter des outils ?</td><td>Oui, via le registre MCP : schéma Zod, permission, timeout, test.</td></tr>
+    <tr><td>Pourquoi deux modules dans un projet ?</td><td>Même runtime, même sécurité, même traçabilité — le socle est le produit.</td></tr>
+  </table>
+
+  <p style="margin-top:3mm;font-size:8.6pt;" class="muted">Un agent digne de confiance est un agent qui dit ce qu'il ne sait pas et ce qu'il ne peut pas faire. Un projet digne de confiance est un projet qui affiche ses limites dans son interface — et dans son document de présentation.</p>
+
+  <div class="fin">— Fin du document · OpsAgent v1.1 · 11 décembre 2026 —</div>
+
+  <div class="foot"><span>OpsAgent — Guide fonctionnel &amp; conception v1.1</span><span>10 / 10</span></div>
+</section>
+
+</body>
+</html>

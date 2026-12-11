@@ -1,0 +1,33 @@
+# Socle d'infrastructure locale — utilisé à partir de P2 (persistance, jobs, mémoire vectorielle).
+# P1 n'en a PAS besoin : tests et démo tournent sans Docker.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: opsagent-postgres
+    environment:
+      POSTGRES_USER: opsagent
+      POSTGRES_PASSWORD: opsagent
+      POSTGRES_DB: opsagent
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U opsagent']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: opsagent-redis
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

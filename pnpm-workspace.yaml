@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+  - demo-app
+
+# Dépendances autorisées à exécuter des scripts de build (S05 : supply chain explicite).
+# esbuild est requis par tsx/vitest pour le rendu TS.
+allowBuilds:
+  esbuild: true

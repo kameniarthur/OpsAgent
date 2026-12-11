@@ -1,0 +1,13 @@
+# dépendances & builds
+node_modules/
+dist/
+coverage/
+
+# environnement — jamais commité (règle NF05 : zéro secret)
+.env
+.env.local
+
+# divers
+*.log
+.DS_Store
+/apps/admin/.next/

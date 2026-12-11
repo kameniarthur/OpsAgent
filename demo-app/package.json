@@ -1,0 +1,11 @@
+{
+  "name": "@opsagent/demo-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "L'application « observée », volontairement cassable — livrable explicite de P2.",
+  "scripts": {
+    "dev": "node index.mjs",
+    "start": "node index.mjs"
+  }
+}
