@@ -122,6 +122,18 @@ describe('agent-core — API', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it('CORS : le dashboard local (Next sur :3000) peut appeler l\'API depuis le navigateur', async () => {
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/runs',
+      headers: { origin: 'http://localhost:3000', 'access-control-request-method': 'GET' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(res.headers['access-control-allow-methods']).toContain('GET');
+    expect(res.headers['access-control-allow-methods']).toContain('POST');
+  });
+
   it('se dégrade honnêtement quand la demo-app est injoignable (INC-12)', async () => {
     const offline = buildRuntime('http://127.0.0.1:1');
     const appOffline = buildApp(offline);

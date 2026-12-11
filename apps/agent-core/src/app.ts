@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ToolOutput, ToolRegistry, TraceEntry } from '@opsagent/tools';
@@ -30,6 +31,22 @@ export interface AppDeps {
 export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): FastifyInstance {
   const { registry, store, approvals, audit, diagnostician } = deps;
   const app = Fastify({ logger: opts.logger ?? false });
+
+  // CORS limité aux origines locales de développement (dashboard sur :3000).
+  // Jamais origin: true — la frontière vaut aussi côté HTTP.
+  const isLocalDevOrigin = (origin: string): boolean =>
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+  app.register(cors, {
+    origin: (origin, callback) => {
+      if (origin === undefined || isLocalDevOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('origine non autorisée'), false);
+      }
+    },
+    methods: ['GET', 'POST'],
+  });
 
   app.get('/up', async () => ({ ok: true, service: 'agent-core' }));
 
@@ -92,7 +109,7 @@ export function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}): Fastif
       note = "modèle non configuré (MODEL_PROVIDER) — signaux collectés, diagnostic absent : dégradation honnête, pas d'invention";
     }
 
-    store.endRun(runId, 'completed');
+    store.endRun(runId, 'completed', { summary, note, actions: { suggestions, approvals: approvalRecords, invalid } });
     reply.code(201);
     return {
       runId,

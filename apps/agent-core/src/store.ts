@@ -7,11 +7,13 @@ export interface RunRecord {
   status: string;
   startedAt: string;
   endedAt?: string;
+  /** Le diagnostic du run, conservé pour relecture — dashboard, post-mortem, audit. */
+  result?: unknown;
 }
 
 export interface RunStore {
   createRun(init: { type: string; trigger: string }): string;
-  endRun(id: string, status: string): void;
+  endRun(id: string, status: string, result?: unknown): void;
   getRun(id: string): RunRecord | undefined;
   listRuns(): RunRecord[];
   addToolCall(entry: TraceEntry): void;
@@ -37,11 +39,12 @@ export class InMemoryRunStore implements RunStore {
     return id;
   }
 
-  endRun(id: string, status: string): void {
+  endRun(id: string, status: string, result?: unknown): void {
     const run = this.runs.find((r) => r.id === id);
     if (run) {
       run.status = status;
       run.endedAt = new Date().toISOString();
+      if (result !== undefined) run.result = result;
     }
   }
 

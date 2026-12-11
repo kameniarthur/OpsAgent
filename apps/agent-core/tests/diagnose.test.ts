@@ -269,6 +269,21 @@ describe('cycle INC-1042 — diagnostic, propositions, approbation', () => {
     expect(body.trace).toHaveLength(4);
   });
 
+  it('le run conserve son diagnostic — relu dans GET /runs/:id (matière première du dashboard)', async () => {
+    internalCalls.length = 0;
+    const { app } = makeApp(new FakeDiagnostician());
+    const incident = await triggerIncident(app);
+
+    const res = await app.inject({ method: 'GET', url: `/runs/${incident.runId}` });
+    expect(res.statusCode).toBe(200);
+
+    const body = res.json();
+    expect(body.run.result.summary.causeProbable).toContain('worker');
+    expect(body.run.result.summary.confidenceLevel).toBe('high');
+    expect(body.run.result.actions.approvals).toHaveLength(2);
+    expect(body.run.result.actions.suggestions.map((s: { tool: string }) => s.tool)).toEqual(['inspect_queue']);
+  });
+
   it('GET /approvals?status=pending — la file visible du centre d\'approbation', async () => {
     internalCalls.length = 0;
     const { app } = makeApp(new FakeDiagnostician());
